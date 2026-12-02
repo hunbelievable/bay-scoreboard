@@ -1,0 +1,28 @@
+# bay-scoreboard settings: the documented defaults. Put this machine's values in
+# config.toml beside this file (git-ignored); only the keys you set there replace these.
+# GSPRO_SCOREBOARD_CONFIG=<file> names a different override file (tests and the demo use it).
+# `python scoreboard_config.py` shows what is in effect.
+
+[server]
+# The dashboard pages. bay-capture's [ports] scoreboard holds the same number (its old
+# page addresses redirect here, and Ops checks this port).
+port = 7485
+
+# Where the pages get their data and parts, on this PC. Each is the port that service listens
+# on; keep it equal to that service's own setting.
+[api]
+port = 7486      # bay-api (/v1): everything the dashboard shows. Its [access] app_ports must hold
+                 # the pages' port above.
+[datacollect]
+port = 7480      # bay-capture's API: the Verify page only, which saves its marks there
+[ops]
+port = 7481      # the session health panel (the Ops tab)
+[tv]
+port = 7482      # bay-tv: the TV tab's picture
+[floor]
+port = 7483      # bay-floor: the Floor link
+
+[league]
+# A standings page to show at /league, e.g. an SGT tour's embed:
+#   'https://simulatorgolftour.com/embed/tour/<tour id>/standings/net?theme=dark'
+embed_url = ''

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>League Standings</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100vh; background: #000; overflow: hidden; }
+iframe { display: block; width: 100%; height: 100vh; border: none; }
+p { color: #8b949e; font: 18px system-ui, sans-serif; padding: 40px; }
+</style>
+</head>
+<body>
+<!-- Standings page to embed (e.g. an SGT tour's) is league.embed_url in this service's config.toml. -->
+<iframe id="standings" allowfullscreen hidden></iframe>
+<p id="none" hidden>No standings page set. Add <code>[league] embed_url</code> to config.toml.</p>
+<script>
+fetch('/config', { cache: 'no-store' })
+  .then(r => r.json())
+  .then(cfg => {
+    const url = cfg.league && cfg.league.embed_url;
+    const el = document.getElementById(url ? 'standings' : 'none');
+    if (url) el.src = url;
+    el.hidden = false;
+  })
+  .catch(() => { document.getElementById('none').hidden = false; });
+</script>
+</body>
+</html>

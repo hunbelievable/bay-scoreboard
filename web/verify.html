@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shot Check</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<meta name="theme-color" content="#0d1117">
+<style>
+:root {
+  --bg: #0d1117; --surface: #161b22; --surface2: #1c2128;
+  --border: #21262d; --border2: #30363d;
+  --text: #e6edf3; --text2: #8b949e; --text3: #484f58;
+  --accent: #38d971; --accent-dim: #1a4a2e;
+  --bad: #e85d4a; --bad-dim: #3d1010;
+  --warn: #f7c948;
+  --mono: 'SF Mono', 'Fira Code', 'Cascadia Code', Consolas, 'Courier New', monospace;
+  --sans: -apple-system, 'Segoe UI', system-ui, sans-serif;
+  --radius: 6px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--sans); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+
+header { position: sticky; top: 0; z-index: 10; background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 20px; }
+.hrow { display: flex; align-items: center; gap: 8px 12px; min-height: 52px; padding: 8px 0; flex-wrap: wrap; }
+.logo { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--accent); white-space: nowrap; text-decoration: none; }
+.sub { color: var(--text2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spacer { flex: 1; }
+button { font: inherit; font-size: 13px; color: var(--text); background: var(--surface2); border: 1px solid var(--border2); border-radius: var(--radius); padding: 5px 12px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--text2); }
+button:disabled { opacity: .35; cursor: default; }
+.counter { font-family: var(--mono); font-size: 13px; color: var(--text2); min-width: 90px; text-align: center; }
+.follow { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text2); cursor: pointer; user-select: none; }
+.follow .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text3); }
+.follow.on .dot { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.follow.on { color: var(--accent); }
+
+main { max-width: 1100px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+.who { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.who .name { font-size: 26px; font-weight: 700; }
+.who .meta { font-family: var(--mono); color: var(--text2); font-size: 14px; }
+.who .time { font-family: var(--mono); color: var(--text3); font-size: 12px; }
+
+h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--text2); margin-bottom: 10px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+.tile .label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: .06em; }
+.tile .val { font-family: var(--mono); font-size: 24px; font-weight: 600; margin-top: 2px; }
+.tile .val small { font-size: 13px; color: var(--text2); font-weight: 400; margin-left: 3px; }
+.tile .alt { font-family: var(--mono); font-size: 12px; color: var(--text2); margin-top: 2px; }
+.tile.hero { border-color: var(--accent-dim); }
+.yes { color: var(--accent); }
+.no  { color: var(--text2); }
+.badge { display: inline-block; font-family: var(--mono); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+.badge.ok  { background: var(--accent-dim); color: var(--accent); }
+.badge.bad { background: var(--bad-dim); color: var(--bad); }
+.badge.dim { background: var(--surface2); color: var(--text2); }
+
+.verdict { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.vbtns { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.vbtns button.sel-match    { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+.vbtns button.sel-mismatch { background: var(--bad-dim); border-color: var(--bad); color: var(--bad); }
+textarea { font: inherit; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border2); border-radius: var(--radius); padding: 8px 10px; min-height: 60px; resize: vertical; width: 100%; }
+.saved { font-size: 12px; color: var(--text2); }
+
+details { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+summary { cursor: pointer; padding: 10px 14px; font-size: 12px; color: var(--text2); text-transform: uppercase; letter-spacing: .06em; }
+.raw { overflow-x: auto; padding: 0 14px 14px; }
+.raw pre { font-family: var(--mono); font-size: 12px; line-height: 1.6; color: var(--text2); white-space: pre; }
+.raw .k { color: var(--text); font-weight: 600; }
+.raw .t { color: var(--text3); }
+
+.next { background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); padding: 12px 14px; }
+.next .label { font-size: 11px; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+.next .main { font-family: var(--mono); font-size: 20px; font-weight: 600; margin-top: 2px; }
+.next .alt { font-size: 12px; color: var(--text2); margin-top: 2px; }
+
+.empty { color: var(--text2); padding: 60px 0; text-align: center; }
+.hint { font-size: 12px; color: var(--text3); }
+
+/* Same tab bar as the dashboard, so Verify reads as one of its tabs */
+.tabs { display: flex; gap: 0; padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--bg); overflow-x: auto; }
+.tab-btn { font-family: var(--sans); font-size: 13px; font-weight: 500; color: var(--text2); padding: 12px 16px;
+           border-bottom: 2px solid transparent; margin-bottom: -1px; text-decoration: none; white-space: nowrap; }
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hrow">
+    <a class="logo" href="/">⛳ GSPro Live</a>
+    <span class="sub" id="sub">Shot check</span>
+    <span class="spacer"></span>
+    <button id="btn-prev" onclick="go('prev')" title="Previous shot (←)">◀ Prev</button>
+    <span class="counter" id="counter">—</span>
+    <button id="btn-next" onclick="go('next')" title="Next shot (→)">Next ▶</button>
+    <button id="btn-latest" onclick="go('latest')" title="Latest shot (L)">Latest ⏭</button>
+    <span class="follow" id="follow" onclick="setFollow(!follow)" title="Jump to each new shot as it is hit"><span class="dot"></span>Follow live</span>
+    <button id="fs-toggle" onclick="toggleFullscreen()" title="Full screen">⛶ Full screen</button>
+  </div>
+</header>
+<nav class="tabs">
+  <!-- Named targets, matching index.html: each link owns a browser tab and is
+       reused rather than duplicated. This page claims gspro-verify on load. -->
+  <a class="tab-btn" href="/scoreboard" target="bay-scoreboard">Scoreboard</a>
+  <a class="tab-btn" href="/shots" target="gspro-shots">Shot List</a>
+  <a class="tab-btn" href="/history" target="gspro-history">History</a>
+  <a class="tab-btn" href="/tv" target="bay-tv">TV ↗</a>
+  <a class="tab-btn" href="/ops" target="bay-ops">Ops</a>
+  <a class="tab-btn" id="floor-link" href="#" target="bay-floor" rel="noopener">Floor ↗</a>
+  <a class="tab-btn active" href="/verify" target="gspro-verify">Verify</a>
+  <script>try { window.name = 'gspro-verify'; } catch (e) {}</script>
+</nav>
+
+<main id="main"><div class="empty">Loading…</div></main>
+
+<script>
+// Full screen (same as the dashboard's button — phones / DeX)
+function toggleFullscreen() {
+  const d = document;
+  if (d.fullscreenElement || d.webkitFullscreenElement) {
+    (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+  } else {
+    const el = d.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) Promise.resolve(req.call(el, { navigationUI: 'hide' })).catch(() => {});
+  }
+}
+function updateFsButton() {
+  const b = document.getElementById('fs-toggle');
+  if (!b) return;
+  const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  b.style.display = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches ? 'none' : '';
+  b.textContent = on ? '⛶ Exit full screen' : '⛶ Full screen';
+}
+document.addEventListener('fullscreenchange', updateFsButton);
+document.addEventListener('webkitfullscreenchange', updateFsButton);
+updateFsButton();
+
+// Data from bay-capture's API (this host, its own port; /config gives the real one).
+let API = `${location.protocol}//${location.hostname}:7480`;
+// The floor page is its own service (bay-floor): its link is built from the host this page
+// was opened on and the port from /config (the default stands until it answers).
+function setFloorLink(port) {
+  const a = document.getElementById('floor-link');
+  if (a) a.href = `${location.protocol}//${location.hostname}:${port}/`;
+}
+setFloorLink(7483);
+fetch('/config', { cache: 'no-store' }).then(r => r.json())
+  .then(cfg => { API = `${location.protocol}//${location.hostname}:${cfg.ports.data}`; setFloorLink(cfg.ports.floor); })
+  .catch(() => {});
+const params = new URLSearchParams(location.search);
+const ROUND_ID = params.get('round_id');
+let data = null;
+let follow = !location.hash;
+let busy = false;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num = (v, d = 1) => v == null ? '—' : Number(v).toFixed(d);
+const PLAYER_COLORS = ['#38d971', '#60a5fa', '#fb923c', '#f472b6'];
+
+async function load(id) {
+  const q = new URLSearchParams();
+  if (id != null) q.set('id', id);
+  if (ROUND_ID) q.set('round_id', ROUND_ID);
+  const r = await fetch(API + '/api/current_shot?' + q).then(r => r.json());
+  return r;
+}
+
+async function show(id) {
+  if (busy) return;
+  busy = true;
+  try {
+    const r = await load(id);
+    if (r.error) {
+      $('main').innerHTML = `<div class="empty">${esc(r.error)}</div>`;
+      return;
+    }
+    data = r;
+    history.replaceState(null, '', location.pathname + location.search + (follow ? '' : '#' + r.shot.id));
+    render();
+  } catch (e) {
+    $('main').innerHTML = `<div class="empty">Can't reach the API: ${esc(e.message)}</div>`;
+  } finally {
+    busy = false;
+  }
+}
+
+function go(where) {
+  if (!data) return;
+  const n = data.nav;
+  if (where === 'latest') { setFollow(true); return; }
+  const id = where === 'prev' ? n.prev_id : n.next_id;
+  if (id == null) return;
+  setFollow(false);
+  show(id);
+}
+
+function setFollow(on) {
+  follow = on;
+  $('follow').classList.toggle('on', on);
+  if (on) show(null);
+}
+
+function tile(label, val, unit, alt, hero) {
+  return `<div class="tile${hero ? ' hero' : ''}">
+    <div class="label">${label}</div>
+    <div class="val">${val}${unit ? `<small>${unit}</small>` : ''}</div>
+    ${alt ? `<div class="alt">${alt}</div>` : ''}
+  </div>`;
+}
+
+function yn(v) { return v ? '<span class="yes">Yes</span>' : '<span class="no">No</span>'; }
+
+// GSPro's HUD format for short distances: whole feet + inches rounded down, "3ft10".
+function ftIn(ft) { return `${Math.floor(ft)}ft${Math.floor((ft % 1) * 12)}`; }
+
+// Shown once a shot ends its player's hole: who tees off next (worked out from the
+// play-out-the-hole order; GSPro doesn't log it) and the tee distance GSPro's
+// leaderboard shows them.
+function nextBanner(n, isLatest) {
+  if (!n) return '';
+  const nm = p => esc(p.name ?? 'Player ' + (p.player + 1));
+  const order = (n.order || []).map(p => p.done ? `<s>${nm(p)}</s>` : nm(p)).join(' → ');
+  const elevFt = n.elevation_yd == null ? null : Math.abs(n.elevation_yd) * 3;
+  const elev = elevFt == null ? ''
+    : ` ${n.elevation_yd >= 0 ? '▲' : '▼'}${elevFt < 12 ? ftIn(elevFt) : Math.abs(n.elevation_yd).toFixed(1) + ' yd'}`;
+  const ballFt = !n.on_tee && n.distance_m != null ? n.distance_m * 3.28084 : null;
+  const dist = ballFt != null ? `${ballFt < 12 || n.on_green ? ftIn(ballFt) : (n.distance_m * 1.09361).toFixed(1) + ' yd'} to pin${elev}`
+    : n.distance_yd == null ? 'tee distance unknown' : `${n.distance_yd.toFixed(1)} yd${elev}`;
+  const extra = [
+    n.tee_box ? `${esc(n.tee_box)} tee` : null,
+    n.pin_day ? `${esc(n.pin_day)} pin` : null,
+    n.flat_yd != null ? `hole header ${Math.round(n.flat_yd)} yd` : null,
+  ].filter(Boolean).join(' · ');
+  return `<section class="next">
+    <div class="label">${isLatest ? (n.on_tee ? 'Up next on the tee' : 'Up next') : 'Next up after this shot'}${{classic: ' · Classic', putt_out: ' · Putt Out', scramble: ' · Scramble'}[n.rotation] ?? ''}</div>
+    <div class="main">${nm(n.player)} · Hole ${n.hole} · Par ${n.par ?? '?'} · ${dist}</div>
+    <div class="alt">Order: ${order}${extra ? ' · ' + extra : ''}</div>
+  </section>`;
+}
+
+function render() {
+  const { shot: s, display: d, nav, active_pin: pin, check } = data;
+  const color = PLAYER_COLORS[(s.player ?? 0) % PLAYER_COLORS.length];
+
+  $('sub').textContent = `${data.course ?? '—'} · Round ${s.round_id}`;
+  $('counter').textContent = `Shot ${nav.index} / ${nav.count}`;
+  $('btn-prev').disabled = nav.prev_id == null;
+  $('btn-next').disabled = nav.next_id == null;
+
+  // As GSPro's HUD shows it: under 12 ft in feet and inches, otherwise yards.
+  const dtpMain = d.dtp_m == null ? tile('Distance to pin', '—')
+    : (d.dtp_ft < 12 || (s.on_green && !s.holed))
+      ? tile('Distance to pin', ftIn(d.dtp_ft), '', `${num(d.dtp_yd, 1)} yd · ${num(d.dtp_m, 2)} m`, true)
+      : tile('Distance to pin', num(d.dtp_yd, 1), 'yd', `${num(d.dtp_ft, 1)} ft · ${num(d.dtp_m, 2)} m`, true);
+
+  const time = s.fired_at ? new Date(s.fired_at).toLocaleTimeString() : '';
+
+  let posBadge = '<span class="badge dim">no live pin yet</span>';
+  if (pin && d.xyz_to_pin_m != null && d.dtp_m != null) {
+    const diff = d.xyz_to_pin_m - d.dtp_m;
+    posBadge = Math.abs(diff) <= 0.5
+      ? `<span class="badge ok">position agrees (${diff >= 0 ? '+' : ''}${diff.toFixed(2)} m)</span>`
+      : `<span class="badge bad">position off by ${diff.toFixed(2)} m</span>`;
+  } else if (s.x == null) {
+    posBadge = '<span class="badge dim">no position stored</span>';
+  }
+
+  const result = s.holed ? `<span class="yes">Holed</span>${s.holeout_message ? ` <span class="alt">${esc(s.holeout_message)}</span>` : ''}`
+    : s.putt ? 'Putt' : '—';
+
+  const KEY = /LaunchExt|Using Material|magnitude:|Roll dist|Ball and Pin|ActivePlayer|Auto putt|Hole out|Selecting shot|Data for selected|Logging tdist|AllPlayersHoledOut|Concede|Round Is Complete|End Round|DB Round|Loading Course|Putting Mode|Haz|Hit_water|Penalty|Cup hit|Distance to cup/;
+  const raw = (data.raw_lines || []).map(r =>
+    `<span class="t">${esc(r.t.slice(11, 19))}</span>  ${KEY.test(r.line) ? `<span class="k">${esc(r.line)}</span>` : esc(r.line)}`
+  ).join('\n');
+
+  $('main').innerHTML = `
+    ${nextBanner(data.up_next, nav.next_id == null)}
+
+    <div class="who">
+      <span class="name" style="color:${color}">${esc(data.player_name ?? 'Player ' + (s.player + 1))}</span>
+      <span class="meta">Hole ${s.hole ?? '?'} · Par ${data.par ?? '?'} · Shot ${s.shot_seq} on hole</span>
+      <span class="time">${esc(time)}</span>
+    </div>
+
+    <section>
+      <h2>Compare with GSPro's shot panel</h2>
+      <div class="grid">
+        ${dtpMain}
+        ${tile('Carry (game)', num(d.carry_game_yd, 1), 'yd', 'total length − roll')}
+        ${tile('Carry (raw)', num(d.carry_raw_yd, 1), 'yd', 'launch monitor')}
+        ${tile('Total length', num(d.total_yd, 1), 'yd', d.total_from ? 'from ' + esc(d.total_from) : 'start position unknown')}
+        ${tile('Roll', num(d.roll_yd, 1), 'yd', d.roll_ft != null ? `${num(d.roll_ft, 1)} ft` : '')}
+        ${tile('Ball speed', num(s.launch_speed, 1), 'mph', s.ball_speed != null ? `${num(s.ball_speed, 1)} mph at first bounce` : '')}
+        ${tile('Launch angle', num(s.vla, 1), '°')}
+        ${tile('Launch direction', num(s.hla, 1), '°')}
+        ${tile('Spin', s.total_spin == null ? '—' : Math.round(s.total_spin), 'rpm', s.spin_axis != null ? `axis ${num(s.spin_axis, 1)}°` : '')}
+        ${tile('Club', esc(s.club_name ?? '—'), '', s.club_speed != null ? `${num(s.club_speed, 1)} mph · path ${num(s.club_path, 1)}°` : 'no club reading')}
+      </div>
+    </section>
+
+    <section>
+      <h2>Where it finished</h2>
+      <div class="grid">
+        ${tile('On the green', yn(s.on_green), '', 'at rest (not first bounce)', true)}
+        ${tile('First bounce', esc(s.surface ?? '—'))}
+        ${tile('Result', result)}
+        ${tile('Hazard', s.hazard ? (s.hazard_water ? '<span class="yes">Water</span>' : '<span class="yes">Yes</span>') : '<span class="no">No</span>')}
+        ${s.scramble_chosen == null ? '' : tile('Scramble', s.scramble_chosen ? '<span class="yes">Chosen</span>' : '<span class="no">Not chosen</span>', '', s.team != null ? `team of player ${s.team + 1}` : 'team unknown')}
+      </div>
+    </section>
+
+    <section>
+      <h2>Position</h2>
+      <div class="grid">
+        ${tile('Ball X / Z', s.x == null ? '—' : `${num(s.x, 1)} / ${num(s.z, 1)}`, '', s.y != null ? `height ${num(s.y, 2)} m` : '')}
+        ${tile('Live pin', pin ? esc(pin.day) : '—', '', pin ? `fits ${pin.fits} of ${pin.shots} shots on this hole` : 'located after the first shot')}
+        ${tile('Ball → pin', d.xyz_to_pin_m == null ? '—' : num(d.xyz_to_pin_m, 2), 'm', posBadge)}
+      </div>
+    </section>
+
+    <section class="verdict">
+      <h2 style="margin:0">Does this match GSPro?</h2>
+      <div class="vbtns">
+        <button id="v-match" onclick="saveCheck('match')">✓ Matches</button>
+        <button id="v-mismatch" onclick="saveCheck('mismatch')">✗ Doesn't match</button>
+        <span class="saved" id="v-saved"></span>
+      </div>
+      <textarea id="v-note" placeholder="What does GSPro show instead? (e.g. GSPro says 31 ft, carry 24 yd)"></textarea>
+      <span class="hint">Saved per shot and kept through projector rebuilds. ← / → step through shots, L jumps to the latest.</span>
+    </section>
+
+    <details>
+      <summary>Raw log lines for this shot (${(data.raw_lines || []).length})</summary>
+      <div class="raw"><pre>${raw || 'No raw lines found.'}</pre></div>
+    </details>
+  `;
+
+  $('v-note').value = check?.note ?? '';
+  markVerdict(check?.status, check?.updated_at);
+}
+
+function markVerdict(status, when) {
+  $('v-match').classList.toggle('sel-match', status === 'match');
+  $('v-mismatch').classList.toggle('sel-mismatch', status === 'mismatch');
+  $('v-saved').textContent = status ? `Saved${when ? ' ' + when + ' UTC' : ''}` : 'Not checked yet';
+}
+
+async function saveCheck(status) {
+  if (!data) return;
+  const s = data.shot;
+  if (!s.fired_at) { $('v-saved').textContent = "This shot has no raw timestamp, so it can't be saved."; return; }
+  const body = {
+    fired_at: s.fired_at, round_id: s.round_id, player: s.player, hole: s.hole,
+    shot_seq: s.shot_seq, status, note: $('v-note').value.trim() || null,
+  };
+  try {
+    const r = await fetch(API + '/api/shot_check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+    if (r.error) throw new Error(r.error);
+    data.check = { status, note: body.note, updated_at: 'just now' };
+    markVerdict(status);
+    $('v-saved').textContent = 'Saved';
+  } catch (e) {
+    $('v-saved').textContent = 'Save failed: ' + e.message;
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA') return;
+  if (e.key === 'ArrowLeft') go('prev');
+  else if (e.key === 'ArrowRight') go('next');
+  else if (e.key === 'l' || e.key === 'L') go('latest');
+});
+
+// Poll for new shots while following live.
+setInterval(async () => {
+  if (!follow || busy) return;
+  try {
+    const r = await load(null);
+    if (!r.error && (!data || r.shot.id !== data.shot.id || r.nav.count !== data.nav.count)) {
+      const typing = document.activeElement?.id === 'v-note';
+      if (!typing) { data = r; render(); }
+    }
+  } catch {}
+}, 2000);
+
+$('follow').classList.toggle('on', follow);
+show(location.hash ? parseInt(location.hash.slice(1)) : null);
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "GSPro Live",
+  "short_name": "GSPro Live",
+  "description": "Live sim golf scoreboard and TV display",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0d1117",
+  "theme_color": "#0d1117",
+  "shortcuts": [
+    { "name": "TV", "short_name": "TV", "url": "/tv" },
+    { "name": "Scoreboard", "short_name": "Scores", "url": "/scoreboard" },
+    { "name": "Shot check", "short_name": "Verify", "url": "/verify" }
+  ],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

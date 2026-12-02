@@ -1,0 +1,3183 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GSPro Live</title>
+<!-- Installable as an app (no browser bars) — see api.py manifest/icon routes -->
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<meta name="theme-color" content="#0d1117">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+/* ── Tokens ── */
+:root {
+  --bg:          #0d1117;
+  --surface:     #161b22;
+  --surface2:    #1c2128;
+  --border:      #21262d;
+  --border2:     #30363d;
+  --text:        #e6edf3;
+  --text2:       #8b949e;
+  --text3:       #484f58;
+  --accent:      #38d971;
+  --accent-dim:  #1a4a2e;
+
+  /* scoring */
+  --eagle-bg:  #7c4f00;  --eagle-fg:  #f7c948;
+  --birdie-bg: #0f3d1f;  --birdie-fg: #38d971;
+  --par-bg:    transparent; --par-fg: #8b949e;
+  --bogey-bg:  #3d1010;  --bogey-fg:  #e85d4a;
+  --double-bg: #2a0a0a;  --double-fg: #c0392b;
+
+  /* surface chips */
+  --surf-fairway: #1a4a2e; --surf-fairway-fg: #38d971;
+  --surf-rough:   #3a2e00; --surf-rough-fg:   #c9a227;
+  --surf-green:   #0d2a3a; --surf-green-fg:   #4db8d9;
+  --surf-sand:    #3a2800; --surf-sand-fg:    #c8a45a;
+  --surf-other:   #1c2128; --surf-other-fg:   #8b949e;
+
+  --mono: 'SF Mono', 'Fira Code', 'Cascadia Code', Consolas, 'Courier New', monospace;
+  --sans: -apple-system, 'Segoe UI', system-ui, sans-serif;
+  --radius: 6px;
+  --radius-sm: 4px;
+}
+
+/* ── Reset ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Header ── */
+header {
+  position: sticky; top: 0; z-index: 40;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 20px;
+}
+.header-row {
+  display: flex; align-items: center; gap: 16px;
+  height: 52px;
+}
+.logo {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+.course-label {
+  font-size: 13px;
+  color: var(--text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.course-name {
+  color: var(--text);
+  font-weight: 500;
+}
+.spacer { flex: 1; }
+.live-pill {
+  display: flex; align-items: center; gap: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: var(--text2);
+  text-transform: uppercase;
+}
+.live-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 2s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .3; }
+}
+.live-dot.stale { background: var(--text3); animation: none; }
+
+/* ── Stat bar ── */
+.stat-bar {
+  display: flex; gap: 0;
+  border-top: 1px solid var(--border);
+  overflow-x: auto;
+}
+.stat {
+  display: flex; flex-direction: column;
+  padding: 8px 20px 9px;
+  border-right: 1px solid var(--border);
+  min-width: 0;
+  flex-shrink: 0;
+}
+.stat:last-child { border-right: none; }
+.stat-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--text3);
+  white-space: nowrap;
+}
+.stat-value {
+  font-family: var(--mono);
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.stat-value.accent { color: var(--accent); }
+.stat-value.dim { color: var(--text2); font-weight: 400; font-size: 14px; }
+
+/* ── Tabs ── */
+.tabs {
+  display: flex; gap: 0;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.tab-btn {
+  background: none; border: none; cursor: pointer;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text2);
+  padding: 12px 16px;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color .15s, border-color .15s;
+}
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* ── Main content ── */
+.tab-panel { display: none; padding: 20px; }
+.tab-panel.active { display: block; }
+
+/* ── Shot list ── */
+.table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
+table {
+  width: 100%; border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+thead {
+  background: var(--surface);
+  position: sticky; top: 0;
+}
+th {
+  font-family: var(--mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--text3);
+  font-weight: 500;
+  padding: 10px 12px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+th.r, td.r { text-align: right; }
+td {
+  padding: 9px 12px;
+  font-size: 13px;
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover td { background: var(--surface2); }
+.num { font-family: var(--mono); }
+
+/* Surface chip */
+.surf-chip {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-family: var(--mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  font-weight: 600;
+}
+.surf-fairway { background: var(--surf-fairway); color: var(--surf-fairway-fg); }
+.surf-rough   { background: var(--surf-rough);   color: var(--surf-rough-fg); }
+.surf-green   { background: var(--surf-green);   color: var(--surf-green-fg); }
+.surf-sand    { background: var(--surf-sand);    color: var(--surf-sand-fg); }
+.surf-other   { background: var(--surf-other);   color: var(--surf-other-fg); }
+
+/* Flag icons in shot table */
+.flag {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  margin-right: 3px;
+}
+.flag-holed  { background: #0d2a3a; color: #4db8d9; }
+.flag-hazard { background: #3d1010; color: #e85d4a; }
+.flag-water  { background: #0d1e3a; color: #5a9fd4; }
+.flag-mull   { background: #2a2a00; color: #c9a227; }
+
+.empty-state {
+  text-align: center;
+  color: var(--text2);
+  padding: 48px 20px;
+  font-size: 13px;
+}
+.empty-state strong {
+  display: block;
+  font-family: var(--mono);
+  font-size: 20px;
+  color: var(--text3);
+  margin-bottom: 8px;
+}
+
+/* ── Scoreboard ── */
+.scoreboard-wrap { overflow-x: auto; }
+.scoreboard-table {
+  border-collapse: collapse;
+  min-width: 600px;
+}
+.scoreboard-table th, .scoreboard-table td {
+  padding: 0;
+  border: 1px solid var(--border);
+}
+.scoreboard-table thead th {
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--text3);
+  font-weight: 500;
+  padding: 8px 10px;
+  text-align: center;
+  min-width: 42px;
+  white-space: nowrap;
+}
+.scoreboard-table thead .th-player {
+  text-align: left;
+  padding-left: 16px;
+  min-width: 120px;
+}
+.scoreboard-table thead .th-total {
+  background: var(--surface2);
+  color: var(--text2);
+}
+.player-cell {
+  background: var(--surface);
+  padding: 0 16px;
+  font-weight: 600;
+  font-size: 14px;
+  min-width: 120px;
+}
+.score-cell {
+  text-align: center;
+  width: 42px; min-width: 42px;
+  height: 42px;
+  vertical-align: middle;
+  position: relative;
+}
+.score-cell-inner {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  height: 42px;
+  gap: 0;
+}
+.score-gross {
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.score-topar {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: .05em;
+  line-height: 1;
+  margin-top: 2px;
+}
+.sc-eagle  { background: var(--eagle-bg);  }
+.sc-eagle  .score-gross, .sc-eagle  .score-topar { color: var(--eagle-fg); }
+.sc-birdie { background: var(--birdie-bg); }
+.sc-birdie .score-gross, .sc-birdie .score-topar { color: var(--birdie-fg); }
+.sc-par    { background: var(--par-bg);    }
+.sc-par    .score-gross { color: var(--text); }
+.sc-par    .score-topar { color: var(--text3); }
+.sc-bogey  { background: var(--bogey-bg);  }
+.sc-bogey  .score-gross, .sc-bogey  .score-topar { color: var(--bogey-fg); }
+.sc-double { background: var(--double-bg); }
+.sc-double .score-gross, .sc-double .score-topar { color: var(--double-fg); }
+.sc-empty  { background: transparent; }
+/* a hole the player is still playing: strokes so far, no result yet */
+.sc-playing { background: transparent; outline: 1px dashed var(--border2); outline-offset: -5px; }
+.sc-playing .score-gross { color: var(--text3); font-weight: 600; }
+.sc-playing .score-topar { color: var(--text3); }
+
+.par-row { background: var(--surface2); }
+.par-row td { padding: 5px 10px; text-align: center; }
+.par-row .pl { text-align: left; padding-left: 16px; }
+.par-val {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text3);
+}
+
+.total-cell {
+  background: var(--surface2);
+  text-align: center;
+  width: 60px; min-width: 60px;
+  vertical-align: middle;
+}
+.total-strokes {
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.total-topar {
+  font-family: var(--mono);
+  font-size: 11px;
+  margin-top: 2px;
+}
+.topar-neg { color: var(--birdie-fg); }
+.topar-pos { color: var(--bogey-fg); }
+.topar-e   { color: var(--text3); }
+
+/* skins row */
+/* Scramble team rows */
+.team-row { cursor: pointer; }
+.team-caret { color: var(--text3); font-size: 11px; margin-right: 4px; }
+.team-members { font-size: 10px; color: var(--text3); font-weight: 400; margin-top: 1px; }
+.team-player-row td { background: var(--surface2); }
+.team-player-row .player-cell { padding-left: 26px; font-size: 12px; color: var(--text2); font-weight: 500; }
+.balls-used { font-family: var(--mono); font-size: 10px; color: var(--accent); letter-spacing: 1px; }
+
+.skins-row {
+  display: flex; gap: 12px; flex-wrap: wrap;
+  padding: 12px 0 4px;
+  align-items: center;
+}
+.skin-badge {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 12px;
+}
+.skin-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.skin-count {
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.skin-count.zero { color: var(--text3); }
+.skin-pending {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #c9a227;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+
+/* CTP row */
+.ctp-row {
+  display: flex; gap: 12px; flex-wrap: wrap;
+  padding: 8px 0 4px;
+  align-items: center;
+}
+.ctp-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--text3);
+  align-self: center;
+}
+.ctp-hole {
+  display: flex; flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 12px;
+  min-width: 90px;
+}
+.ctp-hole-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--text3);
+  margin-bottom: 4px;
+}
+.ctp-entry {
+  display: flex; align-items: baseline; gap: 6px;
+}
+.ctp-winner { border-color: #c9a227; }
+.ctp-name { font-size: 12px; font-weight: 600; color: var(--text); }
+.ctp-dist { font-family: var(--mono); font-size: 14px; font-weight: 700; color: var(--accent); }
+.ctp-dist.leader { color: #c9a227; }
+.ctp-others { font-family: var(--mono); font-size: 10px; color: var(--text3); margin-top: 2px; }
+
+/* stats row */
+.stats-row {
+  display: flex; gap: 24px; flex-wrap: wrap;
+  padding: 8px 0 4px;
+  align-items: flex-start;
+}
+
+/* pace row */
+.pace-row {
+  display: flex; gap: 10px; flex-wrap: wrap;
+  padding: 8px 0 4px;
+  align-items: flex-start;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+.pace-label {
+  font-family: var(--mono); font-size: 10px; text-transform: uppercase;
+  letter-spacing: .1em; color: var(--text3); align-self: center;
+  white-space: nowrap; margin-right: 4px;
+}
+.pace-card {
+  display: flex; flex-direction: column; align-items: center;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 10px; min-width: 72px;
+}
+.pace-card-name { font-size: 11px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+.pace-card-val  { font-family: var(--mono); font-size: 13px; font-weight: 700; }
+.pace-card-sub  { font-family: var(--mono); font-size: 9px; color: var(--text3); margin-top: 1px; }
+.pace-card-idle { font-family: var(--mono); font-size: 10px; margin-top: 3px; }
+.pace-idle-slow { color: #e85d4a; }
+.pace-idle-ok   { color: var(--text3); }
+.stats-label {
+  font-family: var(--mono); font-size: 10px; text-transform: uppercase;
+  letter-spacing: .1em; color: var(--text3); align-self: center;
+  white-space: nowrap;
+}
+.stats-group {
+  display: flex; gap: 8px; flex-wrap: wrap;
+}
+.stat-card {
+  display: flex; flex-direction: column; align-items: center;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 10px; min-width: 56px;
+}
+.stat-card-name { font-size: 11px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+.stat-card-val  { font-family: var(--mono); font-size: 13px; font-weight: 700; color: var(--accent); }
+.stat-card-sub  { font-family: var(--mono); font-size: 9px; color: var(--text3); margin-top: 1px; }
+
+/* history tab */
+.history-list { display: flex; flex-direction: column; gap: 12px; max-width: 900px; }
+.history-card {
+  border: 1px solid var(--border); border-radius: 8px;
+  overflow: hidden; cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
+}
+.history-card:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-dim); }
+.history-card-header {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 14px 18px; background: var(--surface);
+}
+.history-date   { font-family: var(--mono); font-size: 12px; color: var(--text3); white-space: nowrap; }
+.history-course { font-weight: 700; font-size: 14px; color: var(--text); flex: 1; }
+.history-meta   { font-size: 12px; color: var(--text3); white-space: nowrap; }
+/* A round played by the swing bot (synthetic.py): listed, but not real play */
+.history-card.synthetic { opacity: .55; }
+.history-bot { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--text3); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; }
+.topar-under { color: var(--birdie-fg); font-weight: 700; }
+.topar-over  { color: var(--bogey-fg); }
+.topar-e     { color: var(--text3); }
+
+/* ── Round Portal ── */
+.portal-overlay {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(0,0,0,.8);
+  backdrop-filter: blur(6px);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 32px 16px; overflow-y: auto;
+}
+.portal-modal {
+  background: var(--surface); border: 1px solid var(--border2);
+  border-radius: 14px; width: 100%; max-width: 1140px;
+  box-shadow: 0 24px 80px rgba(0,0,0,.7);
+}
+.portal-header {
+  display: flex; align-items: flex-start; gap: 16px;
+  padding: 22px 28px 18px; border-bottom: 1px solid var(--border);
+}
+.portal-round-info { flex: 1; min-width: 0; }
+.portal-course { font-size: 22px; font-weight: 700; color: var(--text); margin-bottom: 4px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.portal-meta { font-size: 13px; color: var(--text2); }
+.portal-close {
+  background: none; border: 1px solid var(--border); color: var(--text2);
+  border-radius: 8px; padding: 4px 14px; cursor: pointer; font-size: 22px;
+  flex-shrink: 0; line-height: 1.3; transition: all .15s;
+}
+.portal-close:hover { border-color: var(--text); color: var(--text); }
+
+.portal-game-selector {
+  display: flex; gap: 8px; padding: 14px 28px;
+  border-bottom: 1px solid var(--border); flex-wrap: wrap;
+}
+.game-btn {
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--text2); border-radius: 24px; padding: 7px 22px;
+  font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s;
+  letter-spacing: .01em;
+}
+.game-btn:hover { border-color: var(--text2); color: var(--text); }
+.game-btn.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+
+.portal-body { padding: 22px 28px 28px; }
+
+/* portal scorecard table */
+.portal-tbl-wrap { overflow-x: auto; margin-bottom: 24px; border-radius: 8px; border: 1px solid var(--border); }
+.portal-tbl { border-collapse: collapse; font-size: 13px; width: 100%; }
+.portal-tbl th {
+  padding: 7px 8px; text-align: center; color: var(--text3);
+  font-family: var(--mono); font-size: 11px; white-space: nowrap;
+  border-bottom: 1px solid var(--border); background: var(--surface2);
+}
+.portal-tbl th.th-left { text-align: left; }
+.portal-tbl td { padding: 6px 8px; text-align: center; font-variant-numeric: tabular-nums; }
+.portal-tbl tr:not(:last-child) td { border-bottom: 1px solid var(--border); }
+.portal-tbl .pc { text-align: left; font-weight: 700; white-space: nowrap; padding-right: 16px; min-width: 90px; }
+.portal-tbl .sc { position: relative; min-width: 36px; font-weight: 600; }
+.portal-tbl .sc.sc-eagle  { background: var(--eagle-bg);  color: var(--eagle-fg);  border-radius: 4px; }
+.portal-tbl .sc.sc-birdie { background: var(--birdie-bg); color: var(--birdie-fg); border-radius: 4px; }
+.portal-tbl .sc.sc-par    { color: var(--text2); }
+.portal-tbl .sc.sc-bogey  { background: var(--bogey-bg);  color: var(--bogey-fg);  border-radius: 4px; }
+.portal-tbl .sc.sc-double { background: var(--double-bg); color: var(--double-fg); border-radius: 4px; }
+.portal-tbl .sc.sc-empty  { color: var(--text3); }
+.portal-tbl .sc.sc-playing { color: var(--text3); font-weight: 400; font-style: italic; }
+.portal-tbl .total-col { font-weight: 700; border-left: 1px solid var(--border); }
+.skin-dot { position: absolute; top: 3px; right: 4px; width: 5px; height: 5px; border-radius: 50%; background: #c9a227; }
+.skin-win { outline: 1px solid #c9a22780; }
+.nassau-seg { border-left: 2px solid var(--border2); }
+
+/* game results panel */
+.gr-title { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--text3);
+  text-transform: uppercase; margin-bottom: 14px; }
+.gr-cards { display: flex; gap: 12px; flex-wrap: wrap; }
+.gr-card {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+  padding: 16px 20px; min-width: 150px; flex: 1;
+}
+.gr-card-label { font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .08em; color: var(--text3); margin-bottom: 10px; }
+.gr-player-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.gr-rank { font-family: var(--mono); font-size: 11px; color: var(--text3); width: 18px; flex-shrink: 0; }
+.gr-name { font-weight: 600; font-size: 13px; color: var(--text); flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gr-val  { font-family: var(--mono); font-size: 15px; font-weight: 700; white-space: nowrap; }
+.gr-val.win  { color: var(--accent); }
+.gr-val.tie  { color: var(--text2); }
+.gr-val.loss { color: var(--text3); }
+.gr-stat-grid { display: flex; gap: 10px; flex-wrap: wrap; }
+.gr-stat-block { background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+  padding: 14px 18px; flex: 1; min-width: 110px; }
+.gr-stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--text3); font-weight: 700; margin-bottom: 10px; }
+.gr-stat-row { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; }
+.gr-stat-player { font-size: 12px; color: var(--text2); }
+.gr-stat-val { font-family: var(--mono); font-size: 13px; font-weight: 700; color: var(--text); }
+
+/* legend */
+.legend {
+  display: flex; gap: 16px; flex-wrap: wrap;
+  padding: 8px 0 4px;
+  align-items: center;
+}
+.legend-item {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px;
+  color: var(--text2);
+}
+.legend-swatch {
+  width: 12px; height: 12px; border-radius: 2px;
+}
+
+/* game overlay toggle bar */
+.game-overlay-bar {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 16px 10px; flex-wrap: wrap;
+}
+.overlay-label {
+  font-size: 10px; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--text3); font-weight: 700; margin-right: 2px;
+}
+.game-toggle {
+  background: none; border: 1px solid var(--border);
+  color: var(--text3); border-radius: 10px; padding: 2px 10px;
+  font-size: 11px; font-weight: 600; cursor: pointer; transition: all .15s;
+  letter-spacing: .01em;
+}
+.game-toggle:hover { border-color: var(--text2); color: var(--text2); }
+.game-toggle.active { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+/* stableford pts badge */
+.pts-badge {
+  position: absolute; bottom: 2px; left: 3px;
+  font-size: 9px; font-family: var(--mono);
+  color: var(--text3); font-weight: 700; line-height: 1; opacity: .9;
+}
+/* nassau segment divider */
+td.nassau-back { border-left: 2px solid var(--accent-dim) !important; }
+/* portal shot detail panel */
+.portal-shot-panel {
+  background: var(--bg); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 14px 18px; margin-bottom: 20px;
+}
+.psp-header {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+}
+.psp-title { font-size: 13px; font-weight: 700; color: var(--text); }
+.psp-close {
+  margin-left: auto; background: none; border: none;
+  color: var(--text3); cursor: pointer; font-size: 16px; line-height: 1;
+  padding: 0 2px;
+}
+.psp-close:hover { color: var(--text); }
+.psp-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+.psp-tbl th { padding: 4px 8px; text-align: center; color: var(--text3);
+  font-family: var(--mono); font-size: 10px; border-bottom: 1px solid var(--border);
+  white-space: nowrap; }
+.psp-tbl th.th-left { text-align: left; }
+.psp-tbl td { padding: 5px 8px; text-align: center; font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--border); font-size: 12px; }
+.psp-tbl td.td-left { text-align: left; }
+.psp-tbl tr:last-child td { border-bottom: none; }
+.sc.clickable { cursor: pointer; }
+.sc.clickable:hover { outline: 1px solid var(--text2); }
+.sc.selected  { outline: 2px solid var(--accent) !important; }
+
+/* scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+/* hole map layout (portal drill-down) */
+.psp-layout { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.psp-map-col { flex-shrink: 0; }
+.psp-table-col { flex: 1; min-width: 0; overflow-x: auto; }
+.psp-map-legend { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.psp-map-legend-item { display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--text2); }
+.psp-map-legend-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+/* live hole map (scoreboard tab) */
+.lhm-wrap { display: flex; gap: 20px; align-items: flex-start; padding: 4px 0 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px; flex-wrap: wrap; }
+.lhm-info { display: flex; flex-direction: column; gap: 14px; }
+.lhm-hole-num { font-family: var(--mono); font-size: 32px; font-weight: 700; color: var(--text); line-height: 1; }
+.lhm-hole-sub { font-family: var(--mono); font-size: 11px; color: var(--text3); margin-top: 3px; text-transform: uppercase; letter-spacing: .08em; }
+.lhm-players { display: flex; flex-direction: column; gap: 8px; }
+.lhm-player-row { display: flex; align-items: center; gap: 8px; }
+.lhm-player-color { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.lhm-player-name { font-size: 13px; font-weight: 600; color: var(--text); min-width: 52px; }
+.lhm-shot-trail { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.lhm-shot-pip { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; color: #000; flex-shrink: 0; }
+.lhm-dtp { font-family: var(--mono); font-size: 11px; color: var(--text2); margin-left: 2px; }
+
+/* ── TV overlay ── */
+#tv-overlay {
+  display: none;
+  position: fixed; inset: 0; z-index: 999;
+  background: #000;
+}
+#tv-overlay.active { display: block; }
+.tv-corner-btn {
+  position: fixed; bottom: 14px; z-index: 1001;
+  width: 56px; height: 56px; border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.25); background: rgba(12,18,14,0.75);
+  color: #fff; font-size: 28px; line-height: 1; cursor: pointer;
+  transition: opacity .4s;
+}
+#tv-fs-btn   { right: 14px; }
+#tv-back-btn { right: 80px; }
+#tv-board-btn { right: 146px; display: none; }
+/* Faded, but still tappable: a tap on the spot works first time instead of only
+   waking the button (pointer-events:none let the first tap fall through). */
+.tv-corner-btn.idle { opacity: 0; }
+/* The picture is never stretched. --tv-ar is its own width / height, read from the
+   stream (tvApplyShape); 4:3 until the first frame says otherwise. */
+#tv-frame, #tv-video {
+  display: block;
+  position: fixed;
+  top: 0; right: 0;
+  width: calc(100vh * var(--tv-ar, 4 / 3));
+  height: 100vh;
+  object-fit: contain;
+  z-index: 999;
+}
+#tv-lb-col {
+  position: fixed;
+  top: 0; left: 0;
+  width: max(340px, calc(100vw - 100vh * var(--tv-ar, 4 / 3)));
+  height: 100vh;
+  z-index: 1000;
+  background: linear-gradient(180deg, rgba(12,18,14,0.97), rgba(8,10,9,0.97));
+  border-right: 1px solid rgba(255,255,255,0.10);
+  padding: 18px 16px;
+  display: flex; flex-direction: column; gap: 12px;
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+}
+/* A wide (16:9) picture leaves no room beside it: it fills the screen, and the
+   scoreboard button trades some of its size for the panel. */
+#tv-overlay.wide #tv-board-btn { display: block; }
+#tv-overlay.wide #tv-frame, #tv-overlay.wide #tv-video { left: 0; width: 100vw; }
+#tv-overlay.wide #tv-lb-col { display: none; }
+#tv-overlay.wide.board #tv-lb-col { display: flex; width: max(340px, 25vw); }
+#tv-overlay.wide.board #tv-frame, #tv-overlay.wide.board #tv-video {
+  left: max(340px, 25vw); width: calc(100vw - max(340px, 25vw));
+}
+.tv-head { text-align: center; flex-shrink: 0; }
+.tv-course { font-size: 26px; font-weight: 700; color: #fff; letter-spacing: .01em; }
+.tv-sub { font-family: var(--mono); font-size: 13px; color: #9fb0a6; margin-top: 4px;
+          text-transform: uppercase; letter-spacing: .12em; }
+.tv-lb { display: flex; flex-direction: column; gap: 7px; flex-shrink: 0; }
+.tv-row { display: flex; align-items: center; gap: 10px; padding: 10px 13px;
+          background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.09);
+          border-radius: 9px; }
+.tv-row.lead { border-color: rgba(56,217,113,0.30); }  /* leader: just a faint green edge */
+.tv-row.up   { box-shadow: inset 4px 0 0 #f7c948; }
+.tv-pos { font-family: var(--mono); font-size: 15px; color: #8ea298; width: 16px; }
+.tv-name { flex: 1; font-size: 23px; font-weight: 700; color: #ffffff;
+           white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-sub2 { font-family: var(--mono); font-size: 12px; color: #8ea298; font-weight: 400; }
+.tv-topar { font-family: var(--mono); font-size: 28px; font-weight: 700; min-width: 52px; text-align: right; }
+.tv-total { font-family: var(--mono); font-size: 17px; color: #c2d2c8; min-width: 30px; text-align: right; }
+.tv-card { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.09);
+           border-radius: 9px; padding: 10px 13px; flex-shrink: 0; }
+.tv-card .lab { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: #8ea298; }
+.tv-card .main { font-size: 22px; font-weight: 700; color: #fff; margin-top: 3px; }
+.tv-card .alt { font-family: var(--mono); font-size: 14px; color: #c2d2c8; margin-top: 3px; }
+.tv-nine { font-family: var(--mono); font-size: 11px; color: #8ea298; text-transform: uppercase;
+           letter-spacing: .12em; margin: 2px 0 -4px 2px; }
+.tv-grid { width: 100%; border-collapse: collapse; font-family: var(--mono); }
+.tv-grid th, .tv-grid td { padding: 5px 1px; text-align: center; font-size: 16px; }
+.tv-grid th { color: #8ea298; font-weight: 600; font-size: 12px; }
+.tv-grid tr.par td, .tv-grid tr.par th { color: #7d8b83; font-size: 12px; }
+.tv-grid tr.pl { border-top: 1px solid rgba(255,255,255,0.07); }
+.tv-grid td.s { color: #e8f0ea; }
+.tv-grid td.eagle  { color: #ffd447; font-weight: 700; }
+.tv-grid td.birdie { color: #4ae884; font-weight: 700; }
+.tv-grid td.bogey  { color: #ffb454; }
+.tv-grid td.double { color: #ff6f5e; }
+.tv-grid td.playing { color: #6f7d75; font-style: italic; }  /* still on the hole */
+.tv-grid td.tot { color: #fff; font-weight: 700; }
+.tv-grid .pname { text-align: left; color: #d7e4dc; font-size: 15px; font-weight: 600; max-width: 96px;
+                  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 6px; }
+.tv-foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+.tv-award { display: flex; align-items: baseline; gap: 10px; padding: 7px 12px;
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 8px; }
+.tv-award .lab { font-family: var(--mono); font-size: 11px; letter-spacing: .12em;
+                 text-transform: uppercase; color: #8ea298; min-width: 58px; }
+.tv-award .val { font-size: 16px; color: #f0f4f1; font-weight: 600; }
+.tv-ctp-hole { font-size: 14px; font-weight: 500; color: #c8d2cb; }
+.tv-ctp-hole b { color: #f0f4f1; margin-right: 4px; }
+/* more players on screen: ease everything down a notch so it still fits */
+.tv-compact .tv-name { font-size: 19px; }
+.tv-compact .tv-topar { font-size: 23px; }
+.tv-compact .tv-row { padding: 7px 11px; }
+.tv-compact .tv-grid th, .tv-compact .tv-grid td { font-size: 13px; padding: 3px 1px; }
+.tv-compact .tv-grid .pname { font-size: 13px; }
+.tv-compact .tv-card .main { font-size: 19px; }
+/* ── Ops tab ── */
+:root { --ops-warn: #c9a227; --ops-bad: #e85d4a; }
+.ops-pip {
+  display: none; width: 7px; height: 7px; border-radius: 50%;
+  margin-left: 6px; vertical-align: middle;
+}
+.ops-pip.warn { display: inline-block; background: var(--ops-warn); }
+.ops-pip.bad  { display: inline-block; background: var(--ops-bad); }
+.ops-head {
+  display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+  padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border);
+}
+.ops-verdict { font-size: 17px; font-weight: 600; }
+.ops-verdict.ok   { color: var(--accent); }
+.ops-verdict.warn { color: var(--ops-warn); }
+.ops-verdict.bad  { color: var(--ops-bad); }
+.ops-sub { font-size: 13px; color: var(--text2); margin-top: 2px; }
+.ops-link {
+  margin-left: auto; font-size: 12px; color: var(--text2); text-decoration: none;
+  border: 1px solid var(--border2); border-radius: var(--radius); padding: 5px 11px;
+}
+.ops-link:hover { color: var(--text); border-color: var(--text3); }
+.ops-section { font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+               color: var(--text3); margin: 18px 0 8px; font-weight: 600; }
+.ops-problem {
+  border-left: 3px solid var(--border2); background: var(--surface);
+  padding: 9px 13px; border-radius: 0 var(--radius) var(--radius) 0; margin-bottom: 7px;
+}
+.ops-problem.critical { border-left-color: var(--ops-bad); }
+.ops-problem.warn     { border-left-color: var(--ops-warn); }
+.ops-problem.info     { border-left-color: var(--text3); }
+.ops-problem .w { font-size: 13px; font-weight: 600; }
+.ops-problem .h { font-size: 12px; color: var(--text2); margin-top: 2px; }
+.ops-check { display: flex; gap: 9px; padding: 5px 2px; align-items: baseline; font-size: 13px; }
+.ops-check .m { font-family: var(--mono); flex: none; }
+.ops-check.ok .m      { color: var(--accent); }
+.ops-check.pending .m { color: var(--ops-warn); }
+.ops-check.manual .m  { color: var(--text3); }
+.ops-check .l { font-weight: 600; min-width: 140px; flex: none; }
+.ops-check.ok .l { font-weight: 500; color: var(--text2); }
+.ops-check .d { color: var(--text2); }
+.ops-check.manual .l, .ops-check.manual .d { color: var(--text3); }
+.ops-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+.ops-svc {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 10px 12px;
+}
+.ops-svc .top { display: flex; align-items: center; gap: 8px; }
+.ops-svc .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--text3); }
+.ops-svc.flowing .dot { background: var(--accent); }
+.ops-svc.stalled .dot { background: var(--ops-warn); }
+.ops-svc.down .dot    { background: var(--ops-bad); }
+.ops-svc.idle .dot    { background: var(--text3); box-shadow: inset 0 0 0 1px var(--text2); }
+.ops-svc .n { font-size: 13px; font-weight: 600; }
+.ops-svc .s { margin-left: auto; font-family: var(--mono); font-size: 10px;
+              text-transform: uppercase; color: var(--text3); }
+.ops-svc .hl { font-size: 12px; color: var(--text2); margin-top: 4px; }
+.ops-svc.flowing .hl { color: var(--accent); }
+.ops-svc.stalled .hl { color: var(--ops-warn); }
+.ops-svc.down .hl    { color: var(--ops-bad); }
+.ops-svc.dim { opacity: .45; }
+.ops-session-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ops-btn {
+  font-family: inherit; font-size: 12px; font-weight: 500; color: var(--text);
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: var(--radius); padding: 5px 11px; cursor: pointer;
+}
+.ops-btn:hover:not(:disabled) { border-color: var(--text3); }
+.ops-btn:disabled { opacity: .4; cursor: default; }
+.ops-btn.primary { border-color: #1a4a2e; color: var(--accent); }
+.ops-btn.danger  { border-color: #3d1010; color: var(--ops-bad); }
+.ops-svc .acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.ops-svc .log {
+  margin-top: 8px; background: #0a0d12; border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 8px 10px; max-height: 220px; overflow: auto;
+}
+.ops-svc .log pre { font-family: var(--mono); font-size: 11px; color: var(--text2); white-space: pre-wrap; }
+.ops-svc .log .none { font-size: 12px; color: var(--text3); }
+.ops-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 60;
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.ops-overlay[hidden] { display: none; }
+.ops-dialog {
+  background: var(--surface); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 18px 20px; max-width: 460px; width: 100%;
+}
+.ops-dialog h3 { font-size: 16px; margin-bottom: 8px; }
+.ops-dialog p { font-size: 13px; color: var(--text2); margin-bottom: 10px; }
+.ops-alarm {
+  color: var(--ops-bad); font-weight: 600; border-left: 3px solid var(--ops-bad);
+  padding-left: 10px; margin-bottom: 12px; font-size: 13px;
+}
+.ops-dlg-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.ops-toast {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 70;
+  background: var(--surface2); border: 1px solid var(--border2); color: var(--text);
+  padding: 9px 14px; border-radius: var(--radius); font-size: 13px; max-width: 90vw;
+}
+.ops-toast[hidden] { display: none; }
+.ops-toast.bad { border-color: var(--ops-bad); color: var(--ops-bad); }
+.ops-offline {
+  background: var(--surface); border: 1px solid var(--ops-bad);
+  border-radius: var(--radius); padding: 14px 16px;
+}
+.ops-offline .t { font-size: 14px; font-weight: 600; color: var(--ops-bad); }
+.ops-offline .b { font-size: 13px; color: var(--text2); margin-top: 6px; }
+.ops-offline code {
+  font-family: var(--mono); font-size: 12px; color: var(--text);
+  background: var(--surface2); padding: 2px 6px; border-radius: 4px;
+}
+</style>
+</head>
+<body>
+
+<!-- TV full-viewport overlay (z-index 999, covers nav) -->
+<div id="tv-overlay">
+  <!-- Full-screen button for the TV view (its overlay covers the tab bar). Fades out
+       after a few idle seconds so the unattended display stays clean; any tap or
+       mouse move brings it back. -->
+  <button id="tv-back-btn" class="tv-corner-btn" onclick="navTab('scoreboard')" title="Back to the dashboard (Esc)">✕</button>
+  <button id="tv-fs-btn" class="tv-corner-btn" onclick="toggleFullscreen()" title="Full screen">⛶</button>
+  <button id="tv-board-btn" class="tv-corner-btn" onclick="toggleTvBoard()" title="Show or hide the scoreboard">▤</button>
+  <img id="tv-frame" src="" alt="" style="display:none" onload="tvApplyShape()">
+  <video id="tv-video" muted autoplay playsinline style="display:none" onresize="tvApplyShape()"></video>
+  <div id="tv-lb-col">
+    <div id="tv-lb-inner" style="display:flex;flex-direction:column;gap:10px">
+      <div style="color:#444;font-size:13px;text-align:center">Loading…</div>
+    </div>
+  </div>
+</div>
+
+<header>
+  <div class="header-row">
+    <span class="logo">⛳ GSPro Live</span>
+    <span class="course-label">
+      <span id="course-name" class="course-name">—</span>
+      &nbsp;·&nbsp;Started <span id="round-start" class="course-name">—</span>
+    </span>
+    <span class="spacer"></span>
+    <div class="live-pill">
+      <div class="live-dot stale" id="live-dot"></div>
+      <span id="refresh-ts">—</span>
+    </div>
+  </div>
+  <div class="stat-bar" id="stat-bar">
+    <div class="stat"><span class="stat-label">Round</span><span class="stat-value accent" id="s-round-time">—</span></div>
+    <div class="stat"><span class="stat-label">Players</span><span class="stat-value dim" id="s-players">—</span></div>
+    <div class="stat"><span class="stat-label">Hole</span><span class="stat-value" id="s-hole">—</span></div>
+    <div class="stat"><span class="stat-label">Last Dist</span><span class="stat-value" id="s-dist">—</span></div>
+    <div class="stat"><span class="stat-label">Up Next</span><span class="stat-value" id="s-next">—</span></div>
+    <div class="stat"><span class="stat-label">Carry</span><span class="stat-value" id="s-carry">—</span></div>
+    <div class="stat"><span class="stat-label">Ball Speed</span><span class="stat-value" id="s-bspeed">—</span></div>
+    <div class="stat"><span class="stat-label">Club Speed</span><span class="stat-value" id="s-cspeed">—</span></div>
+    <div class="stat"><span class="stat-label">Surface</span><span class="stat-value dim" id="s-surface">—</span></div>
+  </div>
+</header>
+
+<nav>
+  <div class="tabs">
+    <!-- Every link opens in its own browser tab. The target is NAMED, not _blank,
+         so clicking the same link twice reuses that destination's tab instead of
+         spawning duplicates; the page claims its own name on load (see
+         window.name below) so clicking the tab you are already on does nothing. -->
+    <a class="tab-btn active" data-tab="scoreboard" href="/scoreboard" target="bay-scoreboard" style="text-decoration:none">Scoreboard</a>
+    <a class="tab-btn" data-tab="shots"   href="/shots"   target="gspro-shots"   style="text-decoration:none">Shot List</a>
+    <a class="tab-btn" data-tab="history" href="/history" target="gspro-history" style="text-decoration:none">History</a>
+    <a class="tab-btn" data-tab="tv"      href="/tv"      target="bay-tv"      style="text-decoration:none">TV ↗</a>
+    <a class="tab-btn" data-tab="ops"     href="/ops"     target="bay-ops"     style="text-decoration:none">Ops<span id="ops-pip" class="ops-pip"></span></a>
+    <a class="tab-btn" id="floor-link" href="#" target="bay-floor" rel="noopener" style="text-decoration:none">Floor ↗</a>
+    <a class="tab-btn" href="/verify" target="gspro-verify" rel="noopener" style="text-decoration:none">Verify ↗</a>
+    <button class="tab-btn" id="fs-toggle" onclick="toggleFullscreen()" title="Full screen (double-tap the TV view to toggle)">⛶ Full screen</button>
+  </div>
+</nav>
+
+<!-- Scoreboard tab -->
+<div class="tab-panel active" id="tab-scoreboard">
+  <div class="scoreboard-wrap" id="scoreboard-container">
+    <div class="empty-state"><strong>—</strong>Waiting for round data…</div>
+  </div>
+  <div class="skins-row" id="skins-row" style="display:none"></div>
+  <div class="ctp-row" id="ctp-row" style="display:none"></div>
+  <div class="stats-row" id="stats-row" style="display:none"></div>
+  <div class="pace-row" id="pace-row" style="display:none"></div>
+  <div class="game-overlay-bar">
+    <span class="overlay-label">Overlay</span>
+    <button class="game-toggle" data-game="skins"      onclick="toggleGame('skins')">Skins</button>
+    <button class="game-toggle" data-game="stableford" onclick="toggleGame('stableford')">Stableford</button>
+    <button class="game-toggle" data-game="nassau"     onclick="toggleGame('nassau')">Nassau</button>
+  </div>
+  <div class="legend">
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--eagle-bg);outline:1px solid var(--eagle-fg)"></div>Eagle or better</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--birdie-bg);outline:1px solid var(--birdie-fg)"></div>Birdie</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--par-bg);outline:1px solid var(--border2)"></div>Par</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--bogey-bg);outline:1px solid var(--bogey-fg)"></div>Bogey</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--double-bg);outline:1px solid var(--double-fg)"></div>Double+</div>
+  </div>
+  <div id="live-hole-section" style="display:none;margin-top:20px;padding-top:16px;border-top:1px solid var(--border)"></div>
+</div>
+
+<!-- Shot list tab -->
+<div class="tab-panel" id="tab-shots">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Hole</th>
+          <th>Plyr</th>
+          <th title="Shot number on this hole">Sh</th>
+          <th class="r">Dist to Pin</th>
+          <th>Surface</th>
+          <th class="r">Carry</th>
+          <th class="r">Launch Spd</th>
+          <th class="r">VLA</th>
+          <th class="r">HLA</th>
+          <th class="r">Spin</th>
+          <th class="r">Club Spd</th>
+          <th class="r">Path</th>
+          <th>Flags</th>
+        </tr>
+      </thead>
+      <tbody id="shot-tbody">
+        <tr><td colspan="14" class="empty-state"><strong>—</strong>Waiting for shots…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- History tab -->
+<div class="tab-panel" id="tab-history">
+  <div id="history-container">
+    <div class="empty-state"><strong>—</strong>Loading rounds…</div>
+  </div>
+</div>
+
+<!-- TV tab — fixed full-viewport overlay so the nav bar doesn't intrude -->
+<div class="tab-panel" id="tab-tv" style="padding:0"></div>
+
+<!-- Ops tab: read-only view of the session health panel on port 7481.
+     The data comes from the supervisor, not from api.py, so this tab reports
+     honestly on api.py itself. Controls deliberately live only in the full
+     panel: this dashboard is cast to a TV and an iPad where a stray tap on
+     "Stop session" would kill capture mid-round. -->
+<div class="tab-panel" id="tab-ops">
+  <div class="ops-head">
+    <div>
+      <div class="ops-verdict" id="ops-verdict">Loading…</div>
+      <div class="ops-sub" id="ops-sub"></div>
+    </div>
+    <div class="ops-session-actions" id="ops-session-actions">
+      <button class="ops-btn primary" id="ops-start-all">Start session</button>
+      <button class="ops-btn danger" id="ops-stop-all">Stop session</button>
+      <a class="ops-link" id="ops-panel-link" href="#" target="_blank" rel="noopener">Full panel ↗</a>
+    </div>
+  </div>
+  <div id="ops-body"></div>
+</div>
+
+<!-- Kept outside the tab panels: position:fixed inside a display:none parent
+     never paints. Every action confirms first -- this page lives on a TV and an
+     iPad, and the dialog is what stands between a stray tap and killing capture. -->
+<div class="ops-overlay" id="ops-overlay" hidden>
+  <div class="ops-dialog">
+    <h3 id="ops-dlg-title"></h3>
+    <p id="ops-dlg-what"></p>
+    <div class="ops-alarm" id="ops-dlg-alarm" hidden></div>
+    <p id="ops-dlg-cost"></p>
+    <div class="ops-dlg-buttons">
+      <button class="ops-btn" id="ops-dlg-cancel">Cancel</button>
+      <button class="ops-btn danger" id="ops-dlg-go">Confirm</button>
+    </div>
+  </div>
+</div>
+<div class="ops-toast" id="ops-toast" hidden></div>
+
+<!-- Round Portal Modal -->
+<div class="portal-overlay" id="round-portal" style="display:none" onclick="portalOverlayClick(event)">
+  <div class="portal-modal">
+    <div class="portal-header">
+      <div class="portal-round-info">
+        <div class="portal-course" id="portal-course">…</div>
+        <div class="portal-meta"  id="portal-meta"></div>
+      </div>
+      <button class="portal-close" onclick="closePortal()">✕</button>
+    </div>
+    <div class="portal-game-selector" id="portal-game-selector"></div>
+    <div class="portal-body" id="portal-body"></div>
+  </div>
+</div>
+
+<script src="/data.js"></script>
+<script>
+// Same host the page was loaded from — 'localhost' only worked on the sim PC itself;
+// another device (phone, second PC) would fetch from its own localhost and get nothing.
+// The data comes from bay-api through data.js (V1): the same host, its own port. Its default
+// stands until this page's own /config answers, and `ready` holds the first request until then.
+// The floor page is its own service (bay-floor): its link is built from the host this page
+// was opened on and the port from /config (the default stands until it answers).
+function setFloorLink(port) {
+  const a = document.getElementById('floor-link');
+  if (a) a.href = `${location.protocol}//${location.hostname}:${port}/`;
+}
+setFloorLink(7483);
+
+
+// Machine-specific settings (the ops panel's port, the TV feed's codec) come from
+// config.toml via this service's /config. OPS_BASE, TV_BASE and TV_CODEC below start at the defaults
+// and are replaced once it loads; anything already running keeps working.
+const ready = fetch('/config', { cache: 'no-store' })
+  .then(r => r.json())
+  .then(cfg => {
+    V1.setBase(`${location.protocol}//${location.hostname}:${cfg.ports.api}`);
+    setFloorLink(cfg.ports.floor);
+    OPS_BASE = `${location.protocol}//${location.hostname}:${cfg.ports.ops}`;
+    TV_BASE = `${location.protocol}//${location.hostname}:${cfg.ports.tv}`;
+    loadTvCodec();
+    const link = document.getElementById('ops-panel-link');
+    if (link) link.href = OPS_BASE + '/';
+  })
+  .catch(() => {});
+
+// ── Full screen + keep awake (phones / DeX / TV displays) ──
+// Fullscreen works over plain http. Wake Lock and app install need a secure origin:
+// https, localhost, or on Android Chrome the chrome://flags
+// "Insecure origins treated as secure" entry for this PC's address (http://<LAN IP>:7480).
+function toggleFullscreen() {
+  const d = document;
+  if (d.fullscreenElement || d.webkitFullscreenElement) {
+    (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+  } else {
+    const el = d.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) Promise.resolve(req.call(el, { navigationUI: 'hide' })).catch(() => {});
+  }
+}
+function updateFsButton() {
+  const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+  const b = document.getElementById('fs-toggle');
+  if (b) b.style.display = standalone ? 'none' : '';
+  if (b) b.textContent = on ? '⛶ Exit full screen' : '⛶ Full screen';
+}
+document.addEventListener('fullscreenchange', updateFsButton);
+document.addEventListener('webkitfullscreenchange', updateFsButton);
+document.addEventListener('DOMContentLoaded', () => {
+  updateFsButton();
+  // The TV overlay covers the tab bar, so double-tap it to toggle full screen.
+  const tv = document.getElementById('tv-overlay');
+  if (tv) tv.addEventListener('dblclick', toggleFullscreen);
+  // TV-view corner buttons (back, full screen): show on any activity, fade after 4 s idle
+  const tvBtns = document.querySelectorAll('.tv-corner-btn');
+  let idleTimer = null;
+  const wake = () => {
+    tvBtns.forEach(b => b.classList.remove('idle'));
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => tvBtns.forEach(b => b.classList.add('idle')), 4000);
+  };
+  // Esc leaves the TV view (in full screen the first Esc only exits full screen)
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && activeTab === 'tv' && !document.fullscreenElement) navTab('scoreboard');
+  });
+  ['pointermove', 'pointerdown', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, wake, { passive: true }));
+  wake();
+});
+
+let _wakeLock = null;
+async function keepAwake() {
+  if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  try {
+    _wakeLock = await navigator.wakeLock.request('screen');
+    _wakeLock.addEventListener('release', () => { _wakeLock = null; });
+  } catch (e) { /* insecure origin or denied — screen may dim */ }
+}
+document.addEventListener('visibilitychange', () => { if (!_wakeLock) keepAwake(); });
+keepAwake();
+let activeTab = 'scoreboard';
+let historyLoaded = false;
+
+// ── Tab ⇄ URL: /scoreboard /shots /history /tv (api.py serves this page for each) ──
+const TABS = ['scoreboard', 'shots', 'history', 'tv', 'ops'];
+function tabFromPath() {
+  const seg = location.pathname.replace(/^\/+|\/+$/g, '').replace(/\.html$/, '');
+  return TABS.includes(seg) ? seg : 'scoreboard';
+}
+// The tab-bar links no longer call this -- each one opens its own browser tab.
+// It remains for switching in place from inside the page: the TV view's ✕ and
+// Esc, Back/Forward, and the initial load.
+function navTab(name, push = true) {
+  const btn = document.querySelector(`.tab-btn[data-tab="${name}"]`);
+  switchTab(name, btn);
+  if (push && location.pathname !== '/' + name) {
+    history.pushState({ tab: name }, '', '/' + name);
+    claimTabName(name);   // the window now shows this tab, so it owns that name
+  }
+  return false;
+}
+
+// Claiming the name means a link pointing here reuses THIS window instead of
+// opening a second copy -- including the link for the tab we are already on.
+function claimTabName(name) {
+  try { window.name = 'gspro-' + name; } catch (e) { /* never worth failing over */ }
+}
+
+window.addEventListener('popstate', () => navTab(tabFromPath(), false));
+document.addEventListener('DOMContentLoaded', () => {
+  const t = tabFromPath();
+  claimTabName(t);
+  if (t !== 'scoreboard') navTab(t, false);
+  opsFetch().then(scheduleOps);
+});
+let scoreboardGame = null;
+let lastScoreboardData = null;
+let roundStartedAt = null;   // ISO string, set on each scoreboard refresh
+let roundEndedAt   = null;   // ISO string when round is complete, else null
+let timerData = null;        // timers object from last scoreboard fetch
+let lastRenderedRoundId = null;
+let lastLiveHole = null;
+let _lhmShotKey  = null; // fingerprint to skip redundant re-renders
+
+function toggleGame(game) {
+  scoreboardGame = scoreboardGame === game ? null : game;
+  document.querySelectorAll('.game-toggle').forEach(b =>
+    b.classList.toggle('active', b.dataset.game === scoreboardGame)
+  );
+  if (lastScoreboardData) renderScoreboard(lastScoreboardData);
+}
+
+function switchTab(name, btn) {
+  activeTab = name;
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  if (btn) btn.classList.add('active');
+  if (name === 'history' && !historyLoaded) loadHistory();
+  if (name === 'ops') { renderOps(); opsFetch(); }
+  scheduleOps();   // 5 s while the tab is open, 30 s in the background
+  // TV overlay
+  const overlay = document.getElementById('tv-overlay');
+  if (name === 'tv') {
+    overlay.classList.add('active');
+    startTvTab();
+  } else {
+    overlay.classList.remove('active');
+    stopTvVideo();
+    _tvRunning = false;
+  }
+}
+
+// ── Ops tab ──
+// Data comes from ops/supervisor.py on 7481 (ports.ops), not from api.py, so this
+// tab still tells the truth when api.py is the thing that has died. Built from
+// location.hostname so it works from a phone or the iPad, never localhost.
+let OPS_BASE = `${location.protocol}//${location.hostname}:7481`;
+let opsData = null, opsFailed = false, opsTimer = null;
+
+async function opsFetch() {
+  try {
+    const r = await fetch(OPS_BASE + '/api/health', { cache: 'no-store' });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    opsData = d; opsFailed = false;
+  } catch (e) {
+    opsData = null; opsFailed = true;
+  }
+  updateOpsPip();
+  if (activeTab === 'ops') { renderOps(); opsLoadLog(); }
+}
+
+// Slow background poll keeps the tab-bar dot honest without costing anything:
+// the health snapshot walks the process list, and this PC is CPU-bound.
+function scheduleOps() {
+  clearTimeout(opsTimer);
+  opsTimer = setTimeout(async () => { await opsFetch(); scheduleOps(); },
+                        activeTab === 'ops' ? 5000 : 30000);
+}
+
+function updateOpsPip() {
+  const pip = document.getElementById('ops-pip');
+  if (!pip) return;
+  pip.className = 'ops-pip';
+  if (opsFailed) { pip.classList.add('warn'); return; }
+  if (!opsData) return;
+  const probs = opsData.problems.filter(p => p.level !== 'info');
+  if (probs.some(p => p.level === 'critical')) pip.classList.add('bad');
+  else if (probs.length) pip.classList.add('warn');
+}
+
+function opsEl(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+// ── Ops controls ──
+// NOTE: this mirrors the confirm/act logic in ops/panel.html. The two are
+// deliberately separate copies: the tab must still render its "panel is not
+// running" message when the supervisor is down, so it cannot load its script
+// from 7481. Change one, change the other.
+let opsBusy = false, opsPending = null, opsOpenLog = null;
+
+function opsToast(msg, bad) {
+  const t = document.getElementById('ops-toast');
+  t.textContent = msg;
+  t.className = 'ops-toast' + (bad ? ' bad' : '');
+  t.hidden = false;
+  clearTimeout(opsToast._t);
+  opsToast._t = setTimeout(() => { t.hidden = true; }, 5000);
+}
+
+function opsConfirm({ title, what, alarm, cost, onGo }) {
+  document.getElementById('ops-dlg-title').textContent = title;
+  document.getElementById('ops-dlg-what').textContent = what;
+  const a = document.getElementById('ops-dlg-alarm');
+  a.textContent = alarm || '';
+  a.hidden = !alarm;
+  document.getElementById('ops-dlg-cost').textContent = cost || '';
+  opsPending = onGo;
+  document.getElementById('ops-overlay').hidden = false;
+}
+
+async function opsPost(path, body) {
+  if (opsBusy) return;
+  opsBusy = true;
+  try {
+    const r = await fetch(OPS_BASE + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+    });
+    const data = await r.json();
+    if (data.results) {
+      const bad = data.results.filter(x => !x.ok);
+      opsToast(bad.length ? `${bad.length} did not start: ${bad.map(x => x.key).join(', ')}` : 'Done.',
+               bad.length > 0);
+    } else {
+      opsToast(data.detail || (data.ok ? 'Done.' : 'Failed.'), !data.ok);
+    }
+  } catch (e) {
+    opsToast('Could not reach the health panel.', true);
+  } finally {
+    opsBusy = false;
+    opsFetch();
+  }
+}
+
+function opsServiceAction(svc, action) {
+  const live = opsData && opsData.gspro.live;
+  const losing = svc.critical && live && action !== 'start';
+  // restart_cost describes coming back up, so it belongs to a restart only:
+  // under a STOP it would contradict the warning directly above it.
+  const cost = { start: '', restart: svc.restart_cost,
+                 stop: 'Nothing already captured is affected, but nothing new is captured '
+                     + 'until you start it again.' }[action];
+  opsConfirm({
+    title: `${action[0].toUpperCase() + action.slice(1)} ${svc.label}?`,
+    what: svc.role,
+    alarm: losing ? 'GSPro is playing right now. ' + svc.loss : null,
+    cost,
+    onGo: () => opsPost(`/api/service/${action}`, { key: svc.key }),
+  });
+}
+
+function opsActionBtn(svc, action, cls) {
+  const b = opsEl('button', 'ops-btn' + (cls ? ' ' + cls : ''),
+                  action[0].toUpperCase() + action.slice(1));
+  b.disabled = opsBusy;
+  b.onclick = () => opsServiceAction(svc, action);
+  return b;
+}
+
+async function opsLoadLog() {
+  if (!opsOpenLog) return;
+  const key = opsOpenLog;
+  try {
+    const r = await fetch(`${OPS_BASE}/api/logs?key=${encodeURIComponent(key)}`, { cache: 'no-store' });
+    const data = await r.json();
+    const box = document.getElementById('ops-log-' + key);
+    if (!box || opsOpenLog !== key) return;
+    box.replaceChildren();
+    if (!data.exists || !data.lines.length) {
+      box.append(opsEl('div', 'none',
+        'No captured log. This service was started outside the panel — restart it here to capture its output.'));
+    } else {
+      box.append(opsEl('pre', null, data.lines.slice(-400).join('\n')));
+      box.scrollTop = box.scrollHeight;
+    }
+  } catch (e) { /* the next poll retries */ }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('ops-dlg-cancel').onclick = () => {
+    document.getElementById('ops-overlay').hidden = true;
+    opsPending = null;
+  };
+  document.getElementById('ops-dlg-go').onclick = () => {
+    document.getElementById('ops-overlay').hidden = true;
+    const go = opsPending; opsPending = null;
+    if (go) go();
+  };
+  document.getElementById('ops-start-all').onclick = () => opsConfirm({
+    title: 'Start the session?',
+    what: `Starts every service in the ${opsData && opsData.profile || 'current'} profile and stops any it leaves out. `
+        + 'Capture is never stopped, and anything already running is left alone.',
+    onGo: () => opsPost('/api/session/start'),
+  });
+  document.getElementById('ops-stop-all').onclick = () => opsConfirm({
+    title: 'Stop the session?',
+    what: 'Stops every service, collectors last.',
+    alarm: (opsData && opsData.gspro.live)
+      ? 'GSPro is playing right now. Shots hit after this are lost for good — GSPro overwrites its '
+        + 'log and its own history is encrypted.' : null,
+    cost: 'Nothing already captured is affected.',
+    onGo: () => opsPost('/api/session/stop'),
+  });
+});
+
+function renderOps() {
+  const verdict = document.getElementById('ops-verdict');
+  const sub = document.getElementById('ops-sub');
+  const body = document.getElementById('ops-body');
+  document.getElementById('ops-panel-link').href = OPS_BASE + '/';
+  body.replaceChildren();
+
+  const sessionBtns = ['ops-start-all', 'ops-stop-all'];
+  sessionBtns.forEach(id => {
+    const b = document.getElementById(id);
+    if (b) b.style.display = (opsFailed || !opsData) ? 'none' : '';
+  });
+
+  if (opsFailed || !opsData) {
+    verdict.className = 'ops-verdict bad';
+    verdict.textContent = 'Health panel not reachable';
+    sub.textContent = '';
+    const box = opsEl('div', 'ops-offline');
+    box.append(opsEl('div', 't', 'The session health panel is not running.'));
+    const b = opsEl('div', 'b');
+    b.append(document.createTextNode('The services themselves may be fine — this only means nothing is watching them. Start it with '));
+    b.append(opsEl('code', null, 'Start GSPro Session'));
+    b.append(document.createTextNode(' on the desktop, or '));
+    b.append(opsEl('code', null, 'python ops\\supervisor.py'));
+    b.append(document.createTextNode('.'));
+    box.append(b);
+    body.append(box);
+    return;
+  }
+
+  const d = opsData;
+  const probs = d.problems.filter(p => p.level !== 'info');
+  const crit = probs.filter(p => p.level === 'critical').length;
+  verdict.className = 'ops-verdict ' + (crit ? 'bad' : probs.length ? 'warn' : 'ok');
+  verdict.textContent = crit ? `${crit} problem${crit > 1 ? 's' : ''} losing data`
+                     : probs.length ? `${probs.length} thing${probs.length > 1 ? 's' : ''} to check`
+                     : 'Everything is running';
+  sub.textContent = `${d.gspro.summary} · ${d.gspro.build} build · ${d.profile} profile · log written ${d.gspro.log_written}`;
+
+  if (d.problems.length) {
+    body.append(opsEl('div', 'ops-section',
+      probs.length ? 'Needs attention' : 'Note'));
+    for (const p of d.problems) {
+      const n = opsEl('div', 'ops-problem ' + p.level);
+      n.append(opsEl('div', 'w', p.text));
+      if (p.hint) n.append(opsEl('div', 'h', p.hint));
+      body.append(n);
+    }
+  }
+
+  if (d.startup && !d.startup.ready) {
+    body.append(opsEl('div', 'ops-section', 'Start of session'));
+    for (const i of d.startup.items) {
+      const n = opsEl('div', 'ops-check ' + i.state);
+      n.append(opsEl('span', 'm', { ok: '✓', pending: '○', manual: '?' }[i.state]));
+      n.append(opsEl('span', 'l', i.label));
+      n.append(opsEl('span', 'd', i.state === 'ok' ? i.detail : (i.action || i.detail)));
+      body.append(n);
+    }
+  }
+
+  body.append(opsEl('div', 'ops-section', 'Services'));
+  const grid = opsEl('div', 'ops-grid');
+  for (const s of d.services) {
+    const dim = (!s.expected && s.state === 'down') ? ' dim' : '';
+    const n = opsEl('div', `ops-svc ${s.state}${dim}`);
+    const top = opsEl('div', 'top');
+    top.append(opsEl('span', 'dot'));
+    top.append(opsEl('span', 'n', s.label));
+    let meta = s.state;
+    if (s.pids.length) meta += ` · pid ${s.pids.join(', ')}`;
+    if (s.pids.length && !s.managed) meta += ' · adopted';
+    top.append(opsEl('span', 's', meta));
+    n.append(top);
+    n.append(opsEl('div', 'hl', s.headline));
+
+    if (s.can_start) {
+      const acts = opsEl('div', 'acts');
+      if (s.pids.length) {
+        acts.append(opsActionBtn(s, 'restart'));
+        acts.append(opsActionBtn(s, 'stop', 'danger'));
+      } else {
+        acts.append(opsActionBtn(s, 'start', 'primary'));
+      }
+      const logBtn = opsEl('button', 'ops-btn', opsOpenLog === s.key ? 'Hide log' : 'Log');
+      logBtn.onclick = () => {
+        opsOpenLog = opsOpenLog === s.key ? null : s.key;
+        renderOps();
+        opsLoadLog();
+      };
+      acts.append(logBtn);
+      n.append(acts);
+
+      if (opsOpenLog === s.key) {
+        const log = opsEl('div', 'log');
+        log.id = 'ops-log-' + s.key;
+        log.append(opsEl('div', 'none', 'loading…'));
+        n.append(log);
+      }
+    }
+    grid.append(n);
+  }
+  body.append(grid);
+}
+
+// ── TV tab ──
+let _tvRunning = false;
+
+// The layout follows the picture's real shape. 4:3 (as GSPro is played on a 4:3 screen):
+// scoreboard beside it. Wider (16:9, 16:10): the picture alone, unless this display has
+// switched the scoreboard on, which it remembers.
+let _tvBoard = false;
+try { _tvBoard = localStorage.getItem('tvBoard') === '1'; } catch (e) { /* private browsing */ }
+
+function tvApplyShape() {
+  const video = document.getElementById('tv-video');
+  const img = document.getElementById('tv-frame');
+  const w = _tvUsingMjpeg ? img.naturalWidth : video.videoWidth;
+  const h = _tvUsingMjpeg ? img.naturalHeight : video.videoHeight;
+  const overlay = document.getElementById('tv-overlay');
+  if (w && h) {                         // none yet, or reconnecting: keep the last shape
+    overlay.style.setProperty('--tv-ar', w / h);
+    overlay.classList.toggle('wide', w / h > 1.5);
+  }
+  overlay.classList.toggle('board', _tvBoard);
+  tvFitPanel();
+}
+
+function toggleTvBoard() {
+  _tvBoard = !_tvBoard;
+  try { localStorage.setItem('tvBoard', _tvBoard ? '1' : '0'); } catch (e) { /* not remembered */ }
+  tvApplyShape();
+}
+
+function startTvTab() {
+  if (_tvRunning) return;
+  _tvRunning = true;
+  tvApplyShape();
+  startTvVideo();
+  tvPollLeaderboard();
+}
+
+// GSPro screen feed (bay-tv service). Preferred: /video — captured and H.264-encoded on the
+// GPU, played through MediaSource (hardware decode too). Fallback: the CPU MJPEG
+// stream in the <img>, if MediaSource can't play it or the video never arrives.
+let TV_CODEC = 'video/mp4; codecs="avc1.640034"';   // H.264 High@5.2 (60 fps); the TV service's /info replaces it
+// The picture comes from the bay-tv service on its own port ([ports] tv), not from this
+// server: restarting the dashboard no longer drops it. Its address and codec replace these
+// defaults once /config and the service's /info answer.
+let TV_BASE = `${location.protocol}//${location.hostname}:7482`;
+function loadTvCodec() {
+  fetch(TV_BASE + '/info', { cache: 'no-store' })
+    .then(r => r.json())
+    .then(info => { if (info.codec) TV_CODEC = info.codec; })
+    .catch(() => {});   // service down: the defaults stand, and the video fetch will say so
+}
+let _tvAbort = null, _tvVideoFails = 0, _tvUsingMjpeg = false;
+
+function stopTvVideo() {
+  if (_tvAbort) { _tvAbort.abort(); _tvAbort = null; }
+  const video = document.getElementById('tv-video');
+  video.pause(); video.removeAttribute('src'); video.load();
+  video.style.display = 'none';
+  const img = document.getElementById('tv-frame');
+  img.src = ''; img.style.display = 'none';
+  _tvUsingMjpeg = false;
+}
+
+function useTvMjpeg() {
+  stopTvVideo();
+  _tvUsingMjpeg = true;
+  const img = document.getElementById('tv-frame');
+  img.style.display = 'block';
+  img.src = TV_BASE + '/stream';
+}
+
+function startTvVideo() {
+  if (!window.MediaSource || !MediaSource.isTypeSupported(TV_CODEC) || _tvVideoFails >= 3) {
+    useTvMjpeg();
+    return;
+  }
+  stopTvVideo();
+  const video = document.getElementById('tv-video');
+  video.style.display = 'block';
+  const ms = new MediaSource();
+  video.src = URL.createObjectURL(ms);
+  const abort = _tvAbort = new AbortController();
+
+  ms.addEventListener('sourceopen', async () => {
+    URL.revokeObjectURL(video.src);
+    const sb = ms.addSourceBuffer(TV_CODEC);
+    const pending = [];
+    const pump = () => {
+      if (sb.updating || !pending.length || ms.readyState !== 'open') return;
+      try { sb.appendBuffer(pending.shift()); } catch (e) { pending.length = 0; }
+    };
+    sb.addEventListener('updateend', () => {
+      // This MediaSource may already be detached (TV view left, or reconnect started a
+      // new one) — touching the old SourceBuffer then throws.
+      if (ms.readyState !== 'open' || abort.signal.aborted) return;
+      try {
+        const b = sb.buffered;
+        if (b.length) {
+          const end = b.end(b.length - 1), lag = end - video.currentTime;
+          // Stay at the live edge: jump if well behind, otherwise nudge the speed so it
+          // creeps back without visible skips (was: jump only past 1.5 s — ~2 s behind GSPro).
+          if (lag > 0.6) { video.currentTime = end - 0.05; video.playbackRate = 1; }
+          else video.playbackRate = lag > 0.15 ? 1.1 : 1;
+          // Keep memory flat. remove() throws InvalidStateError if the buffer is busy
+          // (seen 2026-09-15), so only trim when idle; it will be retried next updateend.
+          if (!sb.updating && video.currentTime - b.start(0) > 30) {
+            sb.remove(b.start(0), video.currentTime - 10);
+            return;                                                          // pump on the next updateend
+          }
+        }
+      } catch (e) { /* skip this trim/chase; the next segment retries */ }
+      pump();
+    });
+
+    let bytes = 0;
+    try {
+      const r = await fetch(TV_BASE + '/video', { signal: abort.signal });
+      const reader = r.body.getReader();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        bytes += value.length;
+        pending.push(value);
+        pump();
+        if (video.paused) video.play().catch(() => {});
+      }
+    } catch (e) { /* aborted or network error */ }
+
+    if (abort.signal.aborted) return;                 // stopTvVideo() — tab closed or restarted
+    _tvVideoFails = bytes > 0 ? 0 : _tvVideoFails + 1;
+    if (activeTab === 'tv') setTimeout(() => { if (activeTab === 'tv' && !_tvUsingMjpeg) startTvVideo(); }, 2000);
+  }, { once: true });
+}
+
+async function tvPollLeaderboard() {
+  if (activeTab !== 'tv') { _tvRunning = false; return; }
+  tvApplyShape();                       // the MJPEG fallback does not announce a change of size
+  try {
+    await ready;
+    const [sb, live] = await Promise.all([V1.scoreboard(), V1.live().catch(() => null)]);
+    renderTvPanel(sb, live);
+  } catch(e) {}
+  setTimeout(tvPollLeaderboard, 4000);
+}
+
+// Broadcast-style panel beside the TV feed: leaderboard, the nine being played,
+// who plays next, the last shot and the running awards. Teams replace players in
+// a scramble. Sized for a projector, so type is large and the grid stays to one nine.
+function renderTvPanel(d, live) {
+  const el = document.getElementById('tv-lb-inner');
+  const col = document.getElementById('tv-lb-col');
+  if (!d || !d.players || !d.players.length) {
+    el.innerHTML = '<div style="color:#555;text-align:center;font-size:18px">No round</div>';
+    return;
+  }
+  const pn = d.player_names || {}, sc = d.scores || {}, pars = d.pars || {};
+  const holes = d.holes || [];
+  const nameOf = p => pn[String(p)] ?? ('Player ' + (p + 1));
+
+  const entries = (d.teams && d.teams.length)
+    ? d.teams.map(t => ({ key: 't' + t.team, name: t.label,
+                          sub: t.players.map(nameOf).join(' \u00b7 '),
+                          scores: t.scores, players: t.players, skins: t.skins ?? 0 }))
+    : d.players.map(p => ({ key: 'p' + p, name: nameOf(p), sub: '',
+                            scores: sc[String(p)] || {}, players: [p],
+                            skins: (d.skins_won || {})[String(p)] ?? 0 }));
+
+  const scoreOf = (e, h) => e.scores[h] ?? e.scores[String(h)];
+  // Each player's own finished holes: one still being played is no result yet.
+  for (const e of entries) {
+    e.total = 0; e.topar = 0; e.thru = 0;
+    for (const h of holes) {
+      const s = scoreOf(e, h);
+      if (isResult(s)) { e.total += s.score; e.topar += (s.to_par ?? 0); e.thru++; }
+    }
+  }
+  entries.sort((a, b) => (a.thru === 0) - (b.thru === 0) || a.topar - b.topar || a.total - b.total);
+
+  const nx = live && live.up_next, ls = live && live.last_shot;
+  const hole = (nx && nx.hole) ?? (ls && ls.hole) ?? null;
+  const course = d.course ? courseFriendly(d.course) : '';
+  const upKeys = new Set(nx ? entries.filter(e => e.players.includes(nx.player.player)).map(e => e.key) : []);
+
+  const subBits = [];
+  if (hole) subBits.push('Hole ' + hole + (pars[hole] ? ' \u00b7 Par ' + pars[hole] : ''));
+  if (entries[0] && entries[0].thru) subBits.push('Thru ' + entries[0].thru);
+  let html = '<div class="tv-head"><div class="tv-course">' + (course || 'GSPro') + '</div>'
+           + '<div class="tv-sub">' + subBits.join(' \u00b7 ') + '</div></div><div class="tv-lb">';
+
+  entries.forEach((e, i) => {
+    const played = e.thru > 0;
+    const topar = !played ? '\u2014' : e.topar === 0 ? 'E' : (e.topar > 0 ? '+' : '') + e.topar;
+    const col2 = !played ? '#8ea298' : e.topar < 0 ? '#4ae884' : e.topar > 0 ? '#ff6f5e' : '#ffffff';
+    html += '<div class="tv-row' + (i === 0 && played ? ' lead' : '') + (upKeys.has(e.key) ? ' up' : '') + '">'
+          + '<span class="tv-pos">' + (played ? i + 1 : '') + '</span>'
+          + '<span class="tv-name">' + e.name + (e.sub ? '<span class="tv-sub2"> ' + e.sub + '</span>' : '') + '</span>'
+          + '<span class="tv-total">' + (played ? e.total : '\u2014') + '</span>'
+          + '<span class="tv-topar" style="color:' + col2 + '">' + topar + '</span></div>';
+  });
+  html += '</div>';
+
+  // One nine at a time — the one being played; both only once the round is over.
+  const front = holes.filter(h => h <= 9), back = holes.filter(h => h > 9);
+  const ended = !!d.round_ended_at;
+  const onBack = (hole ?? 1) > 9;
+  const hasScores = nine => nine.some(h => entries.some(e => isResult(scoreOf(e, h))));
+  let blocks = ended && front.length && back.length
+    ? [['Front 9', front, 'Out'], ['Back 9', back, 'In']]
+    : (onBack && back.length ? [['Back 9', back, 'In']] : [['Front 9', front, 'Out']]);
+  // don't show a nine nobody has played (e.g. the back nine of a 9-hole round)
+  if (blocks.length > 1) blocks = blocks.filter(b => hasScores(b[1])) || blocks;
+  if (!blocks.length) blocks = [[onBack ? 'Back 9' : 'Front 9', onBack ? back : front, onBack ? 'In' : 'Out']];
+
+  for (const [label, nine, totLabel] of blocks) {
+    if (!nine.length) continue;
+    const parTot = nine.reduce((a, h) => a + (pars[h] ?? 0), 0);
+    html += '<div class="tv-nine">' + label + '</div>'
+          + '<table class="tv-grid"><tr class="par"><th class="pname">Hole</th>'
+          + nine.map(h => '<th>' + h + '</th>').join('') + '<th>' + totLabel + '</th></tr>'
+          + '<tr class="par"><td class="pname">Par</td>'
+          + nine.map(h => '<td>' + (pars[h] ?? '') + '</td>').join('')
+          + '<td>' + (parTot || '') + '</td></tr>';
+    for (const e of entries) {
+      let tot = 0, any = false;
+      let cells = '';
+      for (const h of nine) {
+        const s = scoreOf(e, h), tp = s && s.to_par;
+        const cls = !s ? 's' : s.in_progress ? 'playing' : tp == null ? 's'
+                  : tp <= -2 ? 'eagle' : tp === -1 ? 'birdie'
+                  : tp === 1 ? 'bogey' : tp >= 2 ? 'double' : 's';
+        if (isResult(s)) { tot += s.score; any = true; }
+        cells += '<td class="' + cls + '">' + (s ? s.score : '\u00b7') + '</td>';
+      }
+      html += '<tr class="pl"><td class="pname">' + e.name + '</td>' + cells
+            + '<td class="tot">' + (any ? tot : '') + '</td></tr>';
+    }
+    html += '</table>';
+  }
+
+  // up_next.player is whoever GSPro has at the ball now (verified against GSPro's own
+  // scoreboard, 2026-09-14); the one after them is the first in order still to play.
+  if (nx) {
+    const dist = nx.on_tee
+      ? (nx.distance_yd != null ? nx.distance_yd.toFixed(1) + ' yd from the tee' : 'on the tee')
+      : (nx.distance_m != null ? fmtProx(nx.distance_m, nx.on_green) + ' to pin' : '');
+    const after = nx.next_up;   // per rotation, from api.py; may be on the next hole's tee
+    html += '<div class="tv-card"><div class="lab">On the ball</div><div class="main">'
+          + (nx.player.name ?? ('Player ' + (nx.player.player + 1))) + '</div>'
+          + '<div class="alt">Hole ' + nx.hole
+          + (nx.shot_number ? ' \u00b7 Shot ' + nx.shot_number : '')
+          + (dist ? ' \u00b7 ' + dist : '') + '</div>'
+          + (after ? '<div class="alt" style="margin-top:6px">Up next: <b style="color:#fff">'
+                     + (after.name ?? nameOf(after.player)) + '</b>'
+                     + (after.hole !== nx.hole ? ' on the ' + after.hole + ' tee' : '') + '</div>' : '')
+          + '</div>';
+  }
+
+  // Awards, each on a labelled line
+  const awards = [];
+  const skinners = entries.filter(e => e.skins > 0).sort((a, b) => b.skins - a.skins)
+                          .map(e => e.name + ' ' + e.skins);
+  if (skinners.length) awards.push(['Skins', skinners.join('   ')]);
+  // CTP: the closest tee shot of the round, then each hole's leader (the full list
+  // per hole is on the Scoreboard; here it would shrink the panel on a busy night).
+  // (This used to show only the latest CTP hole's leader, so a 19 ft shot on 16
+  // replaced a 3 ft one on 11.)
+  const ctpBest = ctpOverall(d.ctp);
+  if (ctpBest) {
+    awards.push(['CTP', 'H' + ctpBest.hole + ' \u00b7 ' + nameOf(ctpBest.player) + ' ' + fmtFeet(ctpBest.dist)]);
+    const lines = Object.keys(d.ctp).map(Number).sort((a, b) => a - b)
+      .filter(h => (d.ctp[h] || []).length)
+      .map(h => '<div class="tv-ctp-hole"><b>H' + h + '</b> '
+                + nameOf(d.ctp[h][0].player) + ' ' + fmtFeet(d.ctp[h][0].dist) + '</div>');
+    // With one CTP hole the per-hole line would only repeat the overall one.
+    if (lines.length > 1) awards.push(['CTP holes', lines.join('')]);
+  }
+  const ld = Object.entries(d.longest_drive || {}).filter(([, v]) => v != null)
+                   .sort((a, b) => b[1] - a[1])[0];
+  // longest_drive is already yards (api.py converts GSPro's metres)
+  if (ld) awards.push(['Long drive', nameOf(Number(ld[0])) + ' ' + Math.round(ld[1]) + ' yd']);
+  if (awards.length) {
+    html += '<div class="tv-foot">' + awards.map(([l, v]) =>
+      '<div class="tv-award"><span class="lab">' + l + '</span><span class="val">' + v + '</span></div>').join('') + '</div>';
+  }
+
+  el.innerHTML = html;
+
+  // Auto-fit: this is an unattended full-screen display that can't scroll, so the whole
+  // panel must fit. Use the compact type for more than 4 entries, then scale the panel
+  // down until it fits the column's height, whatever the screen size.
+  col.classList.toggle('tv-compact', entries.length > 4);
+  tvFitPanel();
+}
+
+function tvFitPanel() {
+  const el = document.getElementById('tv-lb-inner');
+  const col = document.getElementById('tv-lb-col');
+  el.style.zoom = 1;
+  const avail = col.clientHeight - 36;              // minus the column's top + bottom padding
+  const need = el.scrollHeight;
+  if (avail > 0 && need > avail) el.style.zoom = Math.max(0.4, avail / need);
+}
+window.addEventListener('resize', () => { if (activeTab === 'tv') tvFitPanel(); });
+
+// ── History ──
+async function loadHistory() {
+  historyLoaded = true;
+  const el = document.getElementById('history-container');
+  try {
+    await ready;
+    const allRounds = await V1.rounds();
+    learnCourseNames(allRounds);
+    const rounds = allRounds.filter(r => r.holes_played > 0);
+    if (!rounds.length) {
+      el.innerHTML = '<div class="empty-state"><strong>—</strong>No rounds recorded yet</div>';
+      return;
+    }
+    let html = '<div class="history-list">';
+    for (const r of rounds) {
+      const raw = r.started_at || '';
+      const dt = raw ? new Date(raw.includes('+') || raw.endsWith('Z') ? raw : raw + 'Z') : null;
+      const date = dt ? dt.toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'}) : '—';
+      const course = courseFriendly(r.course) || 'Unknown Course';
+      const names = Object.values(r.player_names || {});
+      const playersStr = names.length ? names.join(', ') : `${r.player_count} player${r.player_count !== 1 ? 's' : ''}`;
+      html += `<div class="history-card${r.synthetic ? ' synthetic' : ''}" onclick="openPortal('${r.round_id}')">
+        <div class="history-card-header">
+          <span class="history-date">${date}</span>
+          <span class="history-course">${course}</span>
+          <span class="history-meta">${playersStr} &middot; ${r.holes_played} holes</span>
+          ${r.synthetic ? '<span class="history-bot">Swing bot</span>' : ''}
+        </div>
+      </div>`;
+    }
+    html += '</div>';
+    el.innerHTML = html;
+  } catch(e) {
+    console.error('loadHistory failed:', e);
+    el.innerHTML = '<div class="empty-state"><strong>—</strong>Failed to load rounds</div>';
+    historyLoaded = false;
+  }
+}
+
+// ── Round Portal ──
+let portalData = null;
+let portalGame = 'stroke';
+const GAMES = [
+  { id: 'stroke',     label: 'Stroke Play' },
+  { id: 'skins',      label: 'Skins'       },
+  { id: 'stableford', label: 'Stableford'  },
+  { id: 'nassau',     label: 'Nassau'      },
+];
+
+async function openPortal(rid) {
+  const overlay = document.getElementById('round-portal');
+  overlay.style.display = 'flex';
+  document.getElementById('portal-game-selector').innerHTML = '';
+  document.getElementById('portal-course').textContent = '…';
+  document.getElementById('portal-meta').textContent = '';
+  document.getElementById('portal-body').innerHTML = '<div class="empty-state" style="padding:48px">Loading…</div>';
+  try {
+    portalData = await V1.scoreboard(rid);
+    learnCourseNames(portalData);
+    portalGame = 'stroke';
+    renderPortal();
+  } catch(e) {
+    document.getElementById('portal-body').innerHTML = '<div class="empty-state" style="padding:48px">Failed to load</div>';
+  }
+}
+
+function closePortal() {
+  document.getElementById('round-portal').style.display = 'none';
+  portalData = null;
+}
+
+function portalOverlayClick(e) {
+  if (e.target === document.getElementById('round-portal')) closePortal();
+}
+
+function selectGame(game) {
+  portalGame = game;
+  document.querySelectorAll('.game-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.game === game)
+  );
+  document.getElementById('portal-body').innerHTML = buildPortalBody(portalData, game);
+}
+
+function renderPortal() {
+  const d = portalData;
+  if (!d) return;
+  document.getElementById('portal-course').textContent = courseFriendly(d.course) || '—';
+  const names = Object.values(d.player_names || {});
+  const raw = d.started_at || '';
+  const dt = raw ? new Date(raw.includes('+') || raw.endsWith('Z') ? raw : raw + 'Z') : null;
+  const date = dt ? dt.toLocaleDateString('en-US', {month:'long', day:'numeric', year:'numeric'}) : '—';
+  document.getElementById('portal-meta').textContent =
+    date + '  ·  ' + (names.join(', ') || '—') + '  ·  ' + (d.holes||[]).length + ' holes';
+  document.getElementById('portal-game-selector').innerHTML = GAMES.map(g =>
+    `<button class="game-btn${g.id === portalGame ? ' active' : ''}" data-game="${g.id}" onclick="selectGame('${g.id}')">${g.label}</button>`
+  ).join('');
+  document.getElementById('portal-body').innerHTML = buildPortalBody(d, portalGame);
+}
+
+// ── Portal body builders ──
+function buildPortalBody(d, game) {
+  return buildPortalScorecard(d, game)
+    + '<div id="portal-shot-panel"></div>'
+    + buildGamePanel(d, game);
+}
+
+function stablefordPoints(toPar) {
+  if (toPar == null) return 0;
+  if (toPar <= -2) return 4;
+  if (toPar === -1) return 3;
+  if (toPar === 0)  return 2;
+  if (toPar === 1)  return 1;
+  return 0;
+}
+
+function computeStableford(d) {
+  const pts = {};
+  for (const p of (d.players || [])) {
+    let total = 0;
+    const ps = (d.scores || {})[String(p)] || {};
+    for (const h of Object.keys(ps)) {
+      if (!isResult(ps[h])) continue;
+      total += stablefordPoints(ps[h].to_par);
+    }
+    pts[p] = total;
+  }
+  return pts;
+}
+
+function buildPortalScorecard(d, game) {
+  const holes   = d.holes   || [];
+  const pars    = d.pars    || {};
+  const players = d.players || [];
+  const scores  = d.scores  || {};
+  const pn      = d.player_names || {};
+  const sfPts   = game === 'stableford' ? computeStableford(d) : null;
+
+  let html = '<div class="portal-tbl-wrap"><table class="portal-tbl"><thead><tr>';
+  html += '<th class="th-left">Player</th>';
+  for (const h of holes) {
+    html += `<th>${h}<br><span style="font-size:10px;color:var(--text3)">${pars[h]||'?'}</span></th>`;
+  }
+  html += '<th class="total-col">Total</th>';
+  if (game === 'stableford') html += '<th class="total-col" style="color:var(--accent)">Pts</th>';
+  html += '</tr></thead><tbody>';
+
+  // Par row
+  let totalPar = 0;
+  html += '<tr><td class="pc" style="color:var(--text3);font-weight:400">Par</td>';
+  for (const h of holes) { totalPar += pars[h] ?? 4; html += `<td style="color:var(--text3)">${pars[h]??'?'}</td>`; }
+  html += `<td class="total-col" style="color:var(--text3)">${totalPar}</td>`;
+  if (game === 'stableford') html += '<td class="total-col">—</td>';
+  html += '</tr>';
+
+  for (const p of players) {
+    const name = pn[String(p)] ?? `P${p+1}`;
+    const ps   = scores[String(p)] ?? {};
+    let total = 0, toPar = 0, pts = 0, played = 0;
+
+    html += `<tr><td class="pc">${name}`;
+    if (game === 'skins') {
+      const sw = (d.skins_won||{})[String(p)] ?? 0;
+      if (sw > 0) html += ` <span style="font-size:11px;color:#c9a227;margin-left:4px">\u{1F3C5}${sw}</span>`;
+    }
+    html += '</td>';
+
+    for (const h of holes) {
+      const hs = ps[h];
+      if (!hs) { html += '<td class="sc sc-empty">—</td>'; continue; }
+      const clickAttr = `onclick="showPortalShots('${d.round_id}',${p},${h},this)"`;
+      if (!isResult(hs)) {
+        // started, not finished (still playing it, or the round ended mid-hole)
+        // (no points yet in Stableford, where a number in this row would read as points)
+        html += `<td class="sc sc-playing clickable" ${clickAttr} title="H${h}: ${hs.score} so far, not finished">${game === 'stableford' ? '…' : hs.score}</td>`;
+        continue;
+      }
+      total += hs.score; toPar += (hs.to_par ?? 0); played++;
+      const cls = scoreClass(hs.to_par);
+
+      if (game === 'stableford') {
+        const p_pts = stablefordPoints(hs.to_par);
+        pts += p_pts;
+        const ptCls = ['sc-double','sc-bogey','sc-par','sc-birdie','sc-eagle'][p_pts] || 'sc-par';
+        html += `<td class="sc ${ptCls} clickable" ${clickAttr}>${p_pts}</td>`;
+      } else {
+        const isWinner = game === 'skins' &&
+          d.hole_winner && String(d.hole_winner[String(h)]) === String(p);
+        const dot   = isWinner ? '<div class="skin-dot"></div>' : '';
+        const extra = isWinner ? ' skin-win' : '';
+        const conc  = hs.conceded ? '<sup style="font-size:8px;opacity:.7;line-height:1">c</sup>' : '';
+        html += `<td class="sc ${cls}${extra} clickable" ${clickAttr}>${dot}${hs.score}${conc}</td>`;
+      }
+    }
+
+    const toParStr = played ? (toPar === 0 ? 'E' : (toPar > 0 ? '+' : '') + toPar) : '—';
+    const tpColor  = toPar < 0 ? 'var(--birdie-fg)' : toPar > 0 ? 'var(--bogey-fg)' : 'var(--text3)';
+    html += `<td class="total-col" style="color:${tpColor}">${toParStr}</td>`;
+    if (game === 'stableford') {
+      html += `<td class="total-col" style="color:var(--accent)">${played ? pts : '—'}</td>`;
+    }
+    html += '</tr>';
+  }
+
+  html += '</tbody></table></div>';
+  return html;
+}
+
+function buildGamePanel(d, game) {
+  if (game === 'stroke')     return buildStrokePanel(d);
+  if (game === 'skins')      return buildSkinsPanel(d);
+  if (game === 'stableford') return buildStablefordPanel(d);
+  if (game === 'nassau')     return buildNassauPanel(d);
+  return '';
+}
+
+const PROX_BANDS = ['10-30','30-50','50-100','100-125','125-150','150-175','175-200','200-225'];
+
+// Distances to the pin are metres (as logged), shown the way GSPro's HUD does:
+// feet and inches (inches rounded down, e.g. "31ft1") for a ball on the green
+// that still has to putt or anything under 12 ft, otherwise yards to one decimal.
+function fmtProx(val, onGreen) {
+  if (val == null) return '—';
+  const ft = Number(val) * 3.28084;
+  if (ft < 12 || onGreen) return `${Math.floor(ft)}ft${Math.floor((ft % 1) * 12)}`;
+  return (Number(val) * 1.09361).toFixed(1) + 'yd';
+}
+
+function buildStrokePanel(d) {
+  const { players, player_names: pn, gir, fir, fir_eligible, putts, scores,
+          longest_drive, sand_save, proximity } = d;
+
+  const statBlock = (label, valFn) => {
+    let b = `<div class="gr-stat-block"><div class="gr-stat-label">${label}</div>`;
+    for (const p of players) {
+      const name = (pn||{})[String(p)] ?? `P${p+1}`;
+      b += `<div class="gr-stat-row"><span class="gr-stat-player">${name}</span><span class="gr-stat-val">${valFn(p)}</span></div>`;
+    }
+    return b + '</div>';
+  };
+
+  let html = '<div><div class="gr-title">Stats</div><div class="gr-stat-grid">';
+  html += statBlock('GIR', p => {
+    const g = (gir||{})[String(p)] ?? 0;
+    const h = Object.keys((scores||{})[String(p)] || {}).length;
+    return `${g}/${h}`;
+  });
+  html += statBlock('FIR', p => `${(fir||{})[String(p)] ?? 0}/${fir_eligible||0}`);
+  html += statBlock('Putts', p => (putts||{})[String(p)] || '—');
+  html += statBlock('Longest Drive', p => {
+    const ld = (longest_drive||{})[String(p)];
+    return ld != null ? `${ld}yd` : '—';
+  });
+  html += statBlock('Sand Saves', p => {
+    const ss = (sand_save||{})[String(p)];
+    if (!ss || ss.opp === 0) return '—';
+    const pct = Math.round(ss.saves / ss.opp * 100);
+    return `${ss.saves}/${ss.opp} <span style="opacity:.6;font-size:11px">${pct}%</span>`;
+  });
+  html += '</div>';
+
+  // Proximity table
+  const prox = proximity || {};
+  const activeBands = PROX_BANDS.filter(b =>
+    players.some(p => (prox[String(p)] || {})[b] != null)
+  );
+  if (activeBands.length) {
+    html += '<div class="gr-title" style="margin-top:20px">Proximity (avg dist to pin)</div>';
+    html += '<div style="overflow-x:auto"><table class="portal-tbl" style="font-size:12px">';
+    html += '<thead><tr><th class="th-left" style="font-size:11px">Band</th>';
+    for (const p of players) {
+      const name = (pn||{})[String(p)] ?? `P${p+1}`;
+      html += `<th style="font-size:11px">${name}</th>`;
+    }
+    html += '</tr></thead><tbody>';
+    for (const band of activeBands) {
+      html += `<tr><td class="pc" style="font-weight:400;color:var(--text3);font-size:11px">${band}y</td>`;
+      for (const p of players) {
+        const val = (prox[String(p)] || {})[band];
+        html += `<td style="font-size:12px;font-variant-numeric:tabular-nums">${fmtProx(val)}</td>`;
+      }
+      html += '</tr>';
+    }
+    html += '</tbody></table></div>';
+  }
+
+  return html + '</div>';
+}
+
+function buildSkinsPanel(d) {
+  const { players, player_names: pn, skins_won, skins_pending, hole_winner, holes } = d;
+  const ranked = [...players].sort((a,b) =>
+    ((skins_won||{})[String(b)]||0) - ((skins_won||{})[String(a)]||0)
+  );
+  let html = '<div><div class="gr-title">Skins Result</div><div class="gr-cards">';
+
+  html += '<div class="gr-card"><div class="gr-card-label">Skins Won</div>';
+  ranked.forEach((p, i) => {
+    const name = (pn||{})[String(p)] ?? `P${p+1}`;
+    const sw   = (skins_won||{})[String(p)] ?? 0;
+    html += `<div class="gr-player-row"><span class="gr-rank">${i+1}</span><span class="gr-name">${name}</span><span class="gr-val ${sw>0?'win':'loss'}">${sw} skin${sw!==1?'s':''}</span></div>`;
+  });
+  html += '</div>';
+
+  if ((skins_pending||0) > 0) {
+    html += `<div class="gr-card"><div class="gr-card-label">Unclaimed</div>
+      <div style="font-size:28px;font-weight:700;color:var(--text3);font-family:var(--mono)">${skins_pending}</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:4px">skin${skins_pending!==1?'s':''} in play</div>
+    </div>`;
+  }
+
+  html += '<div class="gr-card" style="flex:2"><div class="gr-card-label">By Hole</div>';
+  html += '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:2px">';
+  for (const h of (holes||[])) {
+    const winner   = (hole_winner||{})[String(h)];
+    const hasWin   = winner !== null && winner !== undefined && winner !== 'null';
+    const wName    = hasWin ? ((pn||{})[String(winner)] ?? `P${Number(winner)+1}`).split(/\s+/)[0] : '—';
+    const color    = hasWin ? 'var(--accent)' : 'var(--text3)';
+    html += `<div style="text-align:center;min-width:38px">
+      <div style="font-size:10px;color:var(--text3);font-family:var(--mono)">H${h}</div>
+      <div style="font-size:12px;font-weight:600;color:${color}">${wName}</div>
+    </div>`;
+  }
+  return html + '</div></div></div></div>';
+}
+
+function buildStablefordPanel(d) {
+  const { players, player_names: pn } = d;
+  const pts    = computeStableford(d);
+  const ranked = [...players].sort((a,b) => (pts[b]||0) - (pts[a]||0));
+  const best   = pts[ranked[0]] || 0;
+  let html = '<div><div class="gr-title">Stableford — eagle 4 · birdie 3 · par 2 · bogey 1 · double+ 0</div>';
+  html += '<div class="gr-cards"><div class="gr-card"><div class="gr-card-label">Points Leaderboard</div>';
+  ranked.forEach((p, i) => {
+    const name  = (pn||{})[String(p)] ?? `P${p+1}`;
+    const p_pts = pts[p] || 0;
+    const isTie = ranked.filter(x => (pts[x]||0) === best).length > 1;
+    const cls   = i === 0 ? (isTie ? 'tie' : 'win') : 'loss';
+    html += `<div class="gr-player-row"><span class="gr-rank">${i+1}</span><span class="gr-name">${name}</span><span class="gr-val ${cls}">${p_pts} pts</span></div>`;
+  });
+  return html + '</div></div></div>';
+}
+
+function buildNassauPanel(d) {
+  const { players, player_names: pn, scores, holes, pars } = d;
+  const front = (holes||[]).filter(h => h <= 9);
+  const back  = (holes||[]).filter(h => h > 9);
+
+  // Each player's finished holes only, and to par over those same holes: while a
+  // segment is being played, players are through different numbers of holes, so a
+  // stroke total would favour whoever has played fewer. Once everyone has finished
+  // the segment, ranking by to-par is ranking by total.
+  const segTotals = holeList => players.map(p => {
+    const ps = (scores||{})[String(p)] || {};
+    let total = 0, played = 0, segPar = 0;
+    for (const h of holeList) {
+      if (isResult(ps[h])) { total += ps[h].score; segPar += (pars[h] ?? 4); played++; }
+    }
+    return { p, total, played, toPar: total - segPar };
+  });
+
+  const segCard = (label, holeList) => {
+    if (!holeList.length) return '';
+    const segs   = segTotals(holeList).filter(s => s.played > 0);
+    if (!segs.length) return `<div class="gr-card"><div class="gr-card-label">${label}</div><div style="color:var(--text3);font-size:12px">Not played</div></div>`;
+    const sorted   = [...segs].sort((a,b) => a.toPar - b.toPar || a.total - b.total);
+    const best     = sorted[0].toPar;
+    let card = `<div class="gr-card"><div class="gr-card-label">${label}</div>`;
+    sorted.forEach((s, i) => {
+      const name  = (pn||{})[String(s.p)] ?? `P${s.p+1}`;
+      const isTie = sorted.filter(x => x.toPar === best).length > 1;
+      const isWin = s.toPar === best;
+      const cls   = isTie ? 'tie' : isWin ? 'win' : 'loss';
+      const tpStr = s.toPar === 0 ? 'E' : (s.toPar > 0 ? '+' : '') + s.toPar;
+      card += `<div class="gr-player-row"><span class="gr-rank">${i+1}</span><span class="gr-name">${name}</span><span class="gr-val ${cls}">${s.total} <span style="font-size:10px;opacity:.65">${tpStr}</span></span></div>`;
+    });
+    return card + '</div>';
+  };
+
+  let html = '<div><div class="gr-title">Nassau — lowest stroke total wins each segment</div><div class="gr-cards">';
+  if (front.length) html += segCard(`Front ${front.length}`, front);
+  if (back.length)  html += segCard(`Back ${back.length}`, back);
+  html += segCard(`Total (${(holes||[]).length})`, holes||[]);
+  return html + '</div></div>';
+}
+
+// ── Hole map SVG ──
+const PLAYER_COLORS = ['#38d971', '#60a5fa', '#fb923c', '#f472b6'];
+const PIN_DAY_COLORS = { Thursday: '#facc15', Friday: '#f97316', Saturday: '#a78bfa', Sunday: '#f43f5e' };
+
+function buildHoleMapSvg(data, highlightPlayer) {
+  const { geo, shots } = data;
+  if (!geo || !geo.green_center) return '';
+
+  const SVG_W = 260, PAD = 22;
+
+  // Collect all meaningful points for bounding box
+  const allPts = [];
+  if (geo.green_center) allPts.push(geo.green_center);
+  (geo.pins || []).forEach(p => allPts.push({ x: p.x, z: p.z }));
+  const teePos = geo.tees?.Blue || geo.tees?.White || geo.tees?.Red
+    || Object.values(geo.tees || {})[0] || null;
+  if (teePos) allPts.push(teePos);
+  if (geo.aim1) allPts.push(geo.aim1);
+  if (geo.aim2) allPts.push(geo.aim2);
+  for (const pShots of Object.values(shots || {})) {
+    for (const s of pShots) {
+      if (s.x != null && s.z != null && !s.putt) allPts.push({ x: s.x, z: s.z });
+    }
+  }
+  if (!allPts.length) return '';
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const p of allPts) {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+    if (p.z < minZ) minZ = p.z; if (p.z > maxZ) maxZ = p.z;
+  }
+  // Add a margin so edge points aren't flush against the SVG border
+  const span = Math.max(maxX - minX, maxZ - minZ, 10);
+  const mg = span * 0.12 + 4;
+  minX -= mg; maxX += mg; minZ -= mg; maxZ += mg;
+
+  const bboxW = maxX - minX, bboxH = maxZ - minZ;
+  const rotated = bboxH > bboxW;
+  const effW = rotated ? bboxH : bboxW;
+  const effH = rotated ? bboxW : bboxH;
+  const innerW = SVG_W - PAD * 2;
+  const scale = innerW / effW;
+  const SVG_H = Math.round(effH * scale + PAD * 2);
+
+  // Auto-rotate so tee is on the left
+  let flipH = false;
+  if (teePos && geo.green_center) {
+    const teeH  = rotated ? teePos.z  : teePos.x;
+    const gcH   = rotated ? geo.green_center.z : geo.green_center.x;
+    if (teeH > gcH) flipH = true;
+  }
+
+  function txPt(x, z) {
+    const hRaw = rotated ? (z - minZ) : (x - minX);
+    const vRaw = rotated ? (x - minX) : (z - minZ);
+    const h = flipH ? effW - hRaw : hRaw;
+    return [PAD + h * scale, PAD + vRaw * scale];
+  }
+  function ptStr(x, z) { const [px, py] = txPt(x, z); return `${px.toFixed(1)},${py.toFixed(1)}`; }
+
+  let s = `<svg viewBox="0 0 ${SVG_W} ${SVG_H}" width="${SVG_W}" height="${SVG_H}" style="display:block;border-radius:8px">`;
+  s += `<rect width="${SVG_W}" height="${SVG_H}" fill="#1a2e1a" rx="8"/>`;
+
+  // Hazards
+  for (const hz of (geo.hazards || [])) {
+    if (!hz.coords?.length) continue;
+    const pts = hz.coords.map(c => ptStr(c.x, c.z)).join(' ');
+    const fill   = hz.island_green ? '#22c55e' : '#1e3a5f';
+    const stroke = hz.island_green ? '#86efac' : '#3b82f6';
+    s += `<polygon points="${pts}" fill="${fill}" stroke="${stroke}" stroke-width="1" opacity="0.85"/>`;
+  }
+
+  // Dashed centerline tee → aims → green
+  if (teePos && geo.green_center) {
+    const linePts = [teePos, ...(geo.aim1 ? [geo.aim1] : []), ...(geo.aim2 ? [geo.aim2] : []), geo.green_center];
+    s += `<polyline points="${linePts.map(p => ptStr(p.x, p.z)).join(' ')}" fill="none" stroke="#fbbf24" stroke-width="1" stroke-dasharray="4,3" opacity="0.25"/>`;
+  }
+
+  // Shot trails and dots per player
+  const playerList = Object.keys(shots || {}).sort();
+  for (const pStr of playerList) {
+    const pIdx = parseInt(pStr);
+    const color = PLAYER_COLORS[pIdx % PLAYER_COLORS.length];
+    const pShots = (shots[pStr] || []).filter(s => !s.putt && s.x != null);
+    if (!pShots.length) continue;
+
+    // Tee → first landing
+    if (teePos) {
+      const [x1, y1] = txPt(teePos.x, teePos.z);
+      const [x2, y2] = txPt(pShots[0].x, pShots[0].z);
+      s += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="1.5" stroke-opacity="0.55"/>`;
+    }
+    // Shot-to-shot lines
+    for (let i = 1; i < pShots.length; i++) {
+      const [x1, y1] = txPt(pShots[i-1].x, pShots[i-1].z);
+      const [x2, y2] = txPt(pShots[i].x, pShots[i].z);
+      s += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="1.5" stroke-opacity="0.55"/>`;
+    }
+    // Dashed putt line from last landing to green center
+    if (geo.green_center) {
+      const last = pShots[pShots.length - 1];
+      const [x1, y1] = txPt(last.x, last.z);
+      const [x2, y2] = txPt(geo.green_center.x, geo.green_center.z);
+      s += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.35"/>`;
+    }
+  }
+
+  // Green circle
+  const [gcx, gcy] = txPt(geo.green_center.x, geo.green_center.z);
+  s += `<circle cx="${gcx.toFixed(1)}" cy="${gcy.toFixed(1)}" r="13" fill="#22c55e" stroke="#86efac" stroke-width="1.5" opacity="0.9"/>`;
+
+  // Pins — only the live one once shots have located it (api.py find_active_pin);
+  // until then all four day positions, dimmed.
+  const livePin = geo.active_pin;
+  const pinOpacity = livePin ? 1 : 0.35;
+  for (const pin of (livePin ? [livePin] : (geo.pins || []))) {
+    const [px, py] = txPt(pin.x, pin.z);
+    const col = PIN_DAY_COLORS[pin.day] || '#fff';
+    s += `<line x1="${px.toFixed(1)}" y1="${py.toFixed(1)}" x2="${px.toFixed(1)}" y2="${(py-10).toFixed(1)}" stroke="${col}" stroke-width="1.5" opacity="${pinOpacity}"/>`;
+    s += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3" fill="${col}" stroke="#fff" stroke-width="0.8" opacity="${pinOpacity}"/>`;
+  }
+
+  // Tee box
+  if (teePos) {
+    const [ttx, tty] = txPt(teePos.x, teePos.z);
+    s += `<rect x="${(ttx-5).toFixed(1)}" y="${(tty-5).toFixed(1)}" width="10" height="10" fill="#e5e7eb" stroke="#fff" stroke-width="0.5" rx="1"/>`;
+  }
+
+  // Shot dots — draw non-highlighted players first (dimmer), then highlighted on top
+  const sortedPlayers = [...playerList].sort((a, b) => {
+    if (String(highlightPlayer) === a) return 1;
+    if (String(highlightPlayer) === b) return -1;
+    return 0;
+  });
+  for (const pStr of sortedPlayers) {
+    const pIdx = parseInt(pStr);
+    const color = PLAYER_COLORS[pIdx % PLAYER_COLORS.length];
+    const pShots = (shots[pStr] || []).filter(s => !s.putt && s.x != null);
+    const liveMode = highlightPlayer == null;
+    const isHl = liveMode || String(highlightPlayer) === pStr;
+    for (const sh of pShots) {
+      const [sx, sy] = txPt(sh.x, sh.z);
+      const r  = liveMode ? 10 : (isHl ? 11 : 8);
+      const op = liveMode ? 0.9 : (isHl ? 0.95 : 0.5);
+      const sw = liveMode ? 1.2 : (isHl ? 1.5 : 0.8);
+      const fs = liveMode ? 8  : (isHl ? 9 : 7);
+      s += `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r}" fill="${color}" stroke="#fff" stroke-width="${sw}" opacity="${op}"/>`;
+      s += `<text x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#000" font-size="${fs}" font-weight="bold" pointer-events="none">${sh.n}</text>`;
+    }
+  }
+
+  s += '</svg>';
+  return s;
+}
+
+// ── Portal shot drill-down ──
+let _pspCell = null;
+
+async function showPortalShots(rid, player, hole, cell) {
+  const panel = document.getElementById('portal-shot-panel');
+  if (!panel) return;
+
+  // Toggle off if same cell clicked again
+  if (_pspCell === cell) {
+    cell.classList.remove('selected');
+    _pspCell = null;
+    panel.innerHTML = '';
+    return;
+  }
+  if (_pspCell) _pspCell.classList.remove('selected');
+  _pspCell = cell;
+  cell.classList.add('selected');
+
+  const pn = portalData?.player_names || {};
+  const playerName = pn[String(player)] ?? `P${player+1}`;
+  const par = (portalData?.pars || {})[hole] ?? '?';
+
+  panel.innerHTML = `<div class="portal-shot-panel">
+    <div class="psp-header">
+      <span class="psp-title">${playerName} · Hole ${hole} · Par ${par}</span>
+      <button class="psp-close" onclick="showPortalShots('${rid}',${player},${hole},document.querySelector('.sc.selected'))">✕</button>
+    </div>
+    <div style="color:var(--text3);font-size:12px">Loading…</div>
+  </div>`;
+
+  try {
+    const [rows, mapData] = await Promise.all([
+      V1.playerShots(rid, player, hole),
+      V1.holeMap(rid, hole).catch(() => null),
+    ]);
+
+    if (!rows.length) {
+      panel.innerHTML = `<div class="portal-shot-panel">
+        <div class="psp-header">
+          <span class="psp-title">${playerName} · Hole ${hole} · Par ${par}</span>
+          <button class="psp-close" onclick="closePortalShots()">✕</button>
+        </div>
+        <div style="color:var(--text3);font-size:12px">No shot data</div>
+      </div>`;
+      return;
+    }
+
+    rows.sort((a, b) => a.id - b.id);
+
+    let tbl = `<table class="psp-tbl"><thead><tr>
+      <th class="th-left">#</th>
+      <th>Surface</th>
+      <th>Carry</th>
+      <th>Dist to Pin</th>
+      <th>Ball Spd</th>
+      <th>Club Spd</th>
+      <th>VLA</th>
+      <th>HLA</th>
+      <th>Spin</th>
+      <th>Club</th>
+    </tr></thead><tbody>`;
+
+    rows.forEach((s, i) => {
+      const surf  = s.surface ?? '—';
+      const carry = s.carry != null ? Math.round(s.carry) + 'yd' : '—';
+      const dist  = s.distance_to_pin != null ? fmtProx(s.distance_to_pin, !!s.on_green && !s.holed) : '—';
+      const bspd  = s.launch_speed != null ? Math.round(s.launch_speed) + 'mph' : '—';
+      const cspd  = s.club_speed   != null ? Math.round(s.club_speed)  + 'mph' : '—';
+      const vla   = s.vla          != null ? s.vla.toFixed(1) + '°'  : '—';
+      const hla   = s.hla          != null ? s.hla.toFixed(1) + '°'  : '—';
+      const spin  = s.total_spin   != null ? Math.round(s.total_spin) + 'rpm' : '—';
+      const club  = s.club_name    ?? '—';
+      const flags = [];
+      if (s.hazard)        flags.push('OB');
+      if (s.hazard_water)  flags.push('Water');
+      if (s.mulligan)      flags.push('Mully');
+      if (s.holed)         flags.push('Holed');
+      const flagStr = flags.length ? ` <span style="color:var(--bogey-fg);font-size:10px">${flags.join(' ')}</span>` : '';
+      tbl += `<tr>
+        <td class="td-left" style="font-family:var(--mono);color:var(--text3)">${i+1}${flagStr}</td>
+        <td><span class="${surfClass(surf)}" style="border-radius:3px;padding:1px 5px;font-size:11px">${surf}</span></td>
+        <td>${carry}</td><td>${dist}</td>
+        <td>${bspd}</td><td>${cspd}</td>
+        <td>${vla}</td><td>${hla}</td>
+        <td>${spin}</td>
+        <td style="color:var(--text2)">${club}</td>
+      </tr>`;
+    });
+    tbl += '</tbody></table>';
+
+    // Build hole map SVG + player legend
+    let mapHtml = '';
+    if (mapData && !mapData.error) {
+      const svgStr = buildHoleMapSvg(mapData, player);
+      if (svgStr) {
+        const pNames = mapData.player_names || {};
+        const playerKeys = Object.keys(mapData.shots || {}).sort();
+        const legendItems = playerKeys.map(pk => {
+          const col = PLAYER_COLORS[parseInt(pk) % PLAYER_COLORS.length];
+          const name = pNames[pk] ?? `P${parseInt(pk)+1}`;
+          return `<div class="psp-map-legend-item"><span class="psp-map-legend-dot" style="background:${col}"></span>${name}</div>`;
+        }).join('');
+        mapHtml = `<div class="psp-map-col">
+          ${svgStr}
+          <div class="psp-map-legend">${legendItems}</div>
+        </div>`;
+      }
+    }
+
+    panel.innerHTML = `<div class="portal-shot-panel">
+      <div class="psp-header">
+        <span class="psp-title">${playerName} · Hole ${hole} · Par ${par}</span>
+        <button class="psp-close" onclick="closePortalShots()">✕</button>
+      </div>
+      <div class="psp-layout">
+        ${mapHtml}
+        <div class="psp-table-col">${tbl}</div>
+      </div>
+    </div>`;
+  } catch(e) {
+    panel.innerHTML = `<div class="portal-shot-panel"><div style="color:var(--text3)">Failed to load shots</div></div>`;
+  }
+}
+
+function closePortalShots() {
+  if (_pspCell) { _pspCell.classList.remove('selected'); _pspCell = null; }
+  const panel = document.getElementById('portal-shot-panel');
+  if (panel) panel.innerHTML = '';
+}
+
+// ── helpers ──
+function fmt(val, decimals=1, fallback='—') {
+  if (val == null || val === undefined) return fallback;
+  return Number(val).toFixed(decimals);
+}
+function fmtDist(val, onGreen) {
+  return fmtProx(val, onGreen).replace(/yd$/, ' yd');
+}
+
+// Closest-to-pin is shown in feet (metres as logged).
+// Closest tee shot on the green across every hole of the round: {hole, player, dist}.
+function ctpOverall(ctp) {
+  let best = null;
+  for (const [h, entries] of Object.entries(ctp || {}))
+    for (const e of entries || [])
+      if (e.dist != null && (!best || e.dist < best.dist)) best = { hole: Number(h), ...e };
+  return best;
+}
+
+function fmtFeet(val) {
+  if (val == null) return '—';
+  return (Number(val) * 3.28084).toFixed(1) + ' ft';
+}
+
+function surfClass(s) {
+  if (!s) return 'surf-other';
+  const sl = s.toLowerCase();
+  if (sl.includes('fairway')) return 'surf-fairway';
+  if (sl.includes('rough'))   return 'surf-rough';
+  if (sl.includes('green'))   return 'surf-green';
+  if (sl.includes('sand') || sl.includes('bunker')) return 'surf-sand';
+  return 'surf-other';
+}
+
+// A scorecard hole entry that is a result: the player has finished the hole.
+// An entry with in_progress is their strokes so far (no to_par) — shown dimmed, and
+// left out of every total, thru count, skin and game until they finish.
+function isResult(e) { return !!e && !e.in_progress; }
+
+// Scoreboard cell for a hole still being played: the strokes so far, dimmed, no colour.
+function playingCell(h, e, extraCls) {
+  return `<td class="score-cell sc-playing${extraCls}" style="position:relative" title="H${h}: ${e.score} so far, not finished">
+    <div class="score-cell-inner"><span class="score-gross">${e.score}</span><span class="score-topar">…</span></div></td>`;
+}
+
+function scoreClass(topar) {
+  if (topar == null) return 'sc-empty';
+  if (topar <= -2)   return 'sc-eagle';
+  if (topar === -1)  return 'sc-birdie';
+  if (topar === 0)   return 'sc-par';
+  if (topar === 1)   return 'sc-bogey';
+  return 'sc-double';
+}
+
+function toParLabel(tp) {
+  if (tp == null) return '';
+  if (tp === 0) return 'E';
+  return (tp > 0 ? '+' : '') + tp;
+}
+
+function toParClass(tp) {
+  if (tp == null || tp === 0) return 'topar-e';
+  return tp < 0 ? 'topar-neg' : 'topar-pos';
+}
+
+// GSPro's folder slug has the spaces squashed out ("johnnygoodman_gsp"), so
+// title-casing it gives "Johnnygoodman". api.py serves the course's own name
+// beside the slug on every payload; remember it and every call site benefits.
+const COURSE_NAMES = {};
+function learnCourseNames(data) {
+  for (const o of (Array.isArray(data) ? data : [data])) {
+    if (o && o.course && o.course_name) COURSE_NAMES[o.course] = o.course_name;
+  }
+}
+function courseFriendly(slug) {
+  if (!slug) return '—';
+  if (COURSE_NAMES[slug]) return COURSE_NAMES[slug];
+  return slug.replace(/_gsp$/, '').replace(/_/g, ' ')
+    .replace(/\b\w/g, c => c.toUpperCase());
+}
+
+// ── Live state / stat bar ──
+async function refreshLive() {
+  try {
+    await ready;
+    const d = await V1.live();
+    learnCourseNames(d);
+
+    document.getElementById('course-name').textContent = courseFriendly(d.course);
+    document.getElementById('round-start').textContent = d.started_at
+      ? new Date(d.started_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
+    document.getElementById('s-players').textContent =
+      d.players.length ? d.players.map(p => 'P' + (p+1)).join(' · ') : '—';
+    document.getElementById('s-hole').textContent =
+      d.last_shot ? 'H' + d.last_shot.hole : '—';
+
+    const ls = d.last_shot;
+    document.getElementById('s-dist').textContent    = ls ? fmtDist(ls.distance_to_pin, !!ls.on_green && !ls.holed) : '—';
+    // Who plays next and from how far (a ball mid-hole, or the tee)
+    const nx = d.up_next;
+    document.getElementById('s-next').textContent = nx
+      ? `${nx.player.name ?? 'Player ' + (nx.player.player + 1)} · ${nx.on_tee ? (nx.distance_yd?.toFixed(1) ?? '—') + ' yd' : fmtDist(nx.distance_m, nx.on_green)}`
+      : '—';
+    document.getElementById('s-surface').textContent = ls?.surface ?? '—';
+
+    lastLiveHole = d.last_shot?.hole ?? null;
+    document.getElementById('live-dot').classList.remove('stale');
+    document.getElementById('refresh-ts').textContent = new Date().toLocaleTimeString();
+  } catch(e) {
+    document.getElementById('live-dot').classList.add('stale');
+    document.getElementById('refresh-ts').textContent = 'offline';
+  }
+}
+
+// ── Scoreboard ──
+async function refreshScoreboard() {
+  try {
+    await ready;
+    const d = await V1.scoreboard();
+    learnCourseNames(d);
+    renderScoreboard(d);
+  } catch(e) {}
+}
+
+function clearSupplementalRows() {
+  ['skins-row','ctp-row','stats-row','pace-row'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.innerHTML = ''; el.style.display = 'none'; }
+  });
+  const lhm = document.getElementById('live-hole-section');
+  if (lhm) { lhm.innerHTML = ''; lhm.style.display = 'none'; }
+  _lhmShotKey = null;
+  timerData = null;
+  roundStartedAt = null;
+  roundEndedAt   = null;
+  document.getElementById('s-round-time').textContent = '—';
+}
+
+// Scramble: one row per team (teammates share every hole score). Click a team to
+// show its players and how many of each player's balls the team used per hole.
+const expandedTeams = new Set();
+function toggleTeam(k) {
+  expandedTeams.has(k) ? expandedTeams.delete(k) : expandedTeams.add(k);
+  if (lastScoreboardData) renderScoreboard(lastScoreboardData);
+}
+
+function renderTeamRows(d, holes, backStart) {
+  const pn = d.player_names || {};
+  const nameOf = p => pn[String(p)] ?? `Player ${p + 1}`;
+  const nassauOf = h => (scoreboardGame === 'nassau' && h === backStart) ? ' nassau-back' : '';
+  let html = '';
+  for (const t of d.teams) {
+    const open = expandedTeams.has(t.team);
+    let totalStrokes = 0, totalTopar = 0, holesPlayed = 0, sfTotal = 0;
+    for (const h of holes) {
+      const e = t.scores[h];
+      if (isResult(e)) { totalStrokes += e.score; totalTopar += (e.to_par ?? 0); sfTotal += stablefordPoints(e.to_par); holesPlayed++; }
+    }
+    const skinsLabel = (scoreboardGame === 'skins' && t.skins > 0)
+      ? ` <span style="font-family:var(--mono);font-size:11px;color:#c9a227;margin-left:6px">\u{1F3C5}${t.skins}</span>` : '';
+    html += `<tr class="team-row" onclick="toggleTeam(${t.team})" title="${open ? 'Hide' : 'Show'} players">`;
+    html += `<td class="player-cell"><span class="team-caret">${open ? '▾' : '▸'}</span>${t.label}${skinsLabel}
+      <div class="team-members">${t.players.map(nameOf).join(' · ')}</div></td>`;
+    for (const h of holes) {
+      const e = t.scores[h];
+      if (!e) { html += `<td class="score-cell sc-empty${nassauOf(h)}"></td>`; continue; }
+      if (!isResult(e)) { html += playingCell(h, e, nassauOf(h)); continue; }
+      const tpLabel = toParLabel(e.to_par);
+      const isWinner = String((d.hole_winner || {})[String(h)]) === String(t.team);
+      const winnerDot = (isWinner && scoreboardGame === 'skins')
+        ? '<div style="position:absolute;top:3px;right:4px;width:5px;height:5px;border-radius:50%;background:#c9a227"></div>' : '';
+      const ptsBadge = scoreboardGame === 'stableford' ? `<span class="pts-badge">${stablefordPoints(e.to_par)}</span>` : '';
+      html += `<td class="score-cell ${scoreClass(e.to_par)}${nassauOf(h)}" style="position:relative" title="H${h}: ${e.score} (${tpLabel || 'E'})${isWinner ? ' · skin' : ''}">
+        ${winnerDot}${ptsBadge}
+        <div class="score-cell-inner"><span class="score-gross">${e.score}</span><span class="score-topar">${tpLabel}</span></div></td>`;
+    }
+    const sf = scoreboardGame === 'stableford';
+    const totalLabel = holesPlayed ? (sf ? `${sfTotal}` : `${totalStrokes}`) : '—';
+    const tpDisp = holesPlayed ? (sf ? 'pts' : toParLabel(totalTopar)) : '';
+    const tpCls = holesPlayed && !sf ? toParClass(totalTopar) : 'topar-e';
+    html += `<td class="total-cell"><div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:42px;">
+      <span class="total-strokes">${totalLabel}</span><span class="total-topar ${tpCls}">${tpDisp}</span></div></td></tr>`;
+
+    if (!open) continue;
+    for (const p of t.players) {
+      const used = (t.balls_used || {})[String(p)] || {};
+      let n = 0;
+      html += `<tr class="team-player-row"><td class="player-cell">${nameOf(p)}</td>`;
+      for (const h of holes) {
+        const u = used[h] || 0;
+        n += u;
+        const cell = t.scores[h] ? (u ? '●'.repeat(u) : '·') : '';
+        html += `<td class="${nassauOf(h).trim()}" title="Hole ${h}: ${u} of ${nameOf(p)}'s shots used"><span class="balls-used">${cell}</span></td>`;
+      }
+      html += `<td class="total-cell"><span class="balls-used">${n} used</span></td></tr>`;
+    }
+  }
+  return html;
+}
+
+function renderScoreboard(d) {
+  lastScoreboardData = d;
+  const el = document.getElementById('scoreboard-container');
+  if (!d.round_id) {
+    el.innerHTML = '<div class="empty-state"><strong>—</strong>No round in progress</div>';
+    clearSupplementalRows();
+    lastRenderedRoundId = null;
+    roundStartedAt = roundEndedAt = null;
+    return;
+  }
+
+  // New round detected — clear the previous round's supplemental rows.
+  // This has to happen BEFORE the "waiting for first shot" return below: that
+  // branch set lastRenderedRoundId itself, so this check never fired, and the
+  // old round's Skins / CTP / GIR stayed on screen until new shots overwrote
+  // them. A new round starts clean.
+  if (d.round_id !== lastRenderedRoundId) {
+    clearSupplementalRows();
+    lastRenderedRoundId = d.round_id;
+  }
+
+  // Assigned after the clear, which nulls them: these belong to the round
+  // being drawn now, not the one just wiped.
+  roundStartedAt = d.round_started_at || null;
+  roundEndedAt   = d.round_ended_at   || null;
+
+  if (!d.players.length) {
+    const cname = d.course ? courseFriendly(d.course) : '—';
+    el.innerHTML = `<div class="empty-state"><strong>·</strong>Round starting — ${cname}<br><span style="font-size:11px;color:var(--text3)">Waiting for first shot…</span></div>`;
+    return;
+  }
+
+  const holes = d.holes;
+  const backStart = holes.find(h => h > 9) ?? null; // first back-9 hole (for Nassau divider)
+  const sfPtsMap  = scoreboardGame === 'stableford' ? computeStableford(d) : null;
+
+  let html = '<table class="scoreboard-table"><thead><tr>';
+  html += '<th class="th-player">Player</th>';
+  for (const h of holes) {
+    const nassauCls = (scoreboardGame === 'nassau' && h === backStart) ? ' nassau-back' : '';
+    html += `<th class="${nassauCls}" title="Hole ${h} Par ${d.pars[h]}">${h}</th>`;
+  }
+  const totalHeader = scoreboardGame === 'stableford' ? 'Pts' : 'Total';
+  html += `<th class="th-total">${totalHeader}</th></tr></thead><tbody>`;
+
+  // Par row
+  html += '<tr class="par-row"><td class="pl par-val">Par</td>';
+  let totalPar = 0;
+  for (const h of holes) {
+    const par = d.pars[h] ?? 4;
+    totalPar += par;
+    const nassauCls = (scoreboardGame === 'nassau' && h === backStart) ? ' nassau-back' : '';
+    html += `<td class="${nassauCls}"><span class="par-val">${par}</span></td>`;
+  }
+  const parTotal = scoreboardGame === 'stableford' ? '—' : totalPar;
+  html += `<td><span class="par-val">${parTotal}</span></td></tr>`;
+
+  // Player rows (a scramble shows team rows instead)
+  const playerNames = d.player_names || {};
+  const teamMode = !!(d.teams && d.teams.length);
+  if (teamMode) html += renderTeamRows(d, holes, backStart);
+  for (const p of (teamMode ? [] : d.players)) {
+    const ps = d.scores[String(p)] ?? {};
+    let totalStrokes = 0, totalTopar = 0, holesPlayed = 0, sfTotal = 0;
+    for (const h of holes) {
+      if (isResult(ps[h])) {
+        totalStrokes += ps[h].score;
+        totalTopar   += (ps[h].to_par ?? 0);
+        sfTotal      += stablefordPoints(ps[h].to_par);
+        holesPlayed++;
+      }
+    }
+
+    const name     = playerNames[String(p)] ?? playerNames[p] ?? `Player ${p+1}`;
+    const skinsWon = (d.skins_won || {})[String(p)] ?? 0;
+    const skinsLabel = (scoreboardGame === 'skins' && skinsWon > 0)
+      ? ` <span style="font-family:var(--mono);font-size:11px;color:#c9a227;margin-left:6px">\u{1F3C5}${skinsWon}</span>` : '';
+
+    html += '<tr>';
+    html += `<td class="player-cell">${name}${skinsLabel}</td>`;
+
+    for (const h of holes) {
+      const hs = ps[h];
+      const nassauCls = (scoreboardGame === 'nassau' && h === backStart) ? ' nassau-back' : '';
+      if (!hs) {
+        html += `<td class="score-cell sc-empty${nassauCls}"></td>`;
+      } else if (!isResult(hs)) {
+        html += playingCell(h, hs, nassauCls);
+      } else {
+        const cls      = scoreClass(hs.to_par);
+        const tpLabel  = toParLabel(hs.to_par);
+        const holeWinner = (d.hole_winner || {})[String(h)];
+        const isWinner   = holeWinner !== null && holeWinner !== undefined && String(holeWinner) === String(p);
+        const winnerDot  = (isWinner && scoreboardGame === 'skins')
+          ? '<div style="position:absolute;top:3px;right:4px;width:5px;height:5px;border-radius:50%;background:#c9a227"></div>' : '';
+        const ptsBadge   = scoreboardGame === 'stableford'
+          ? `<span class="pts-badge">${stablefordPoints(hs.to_par)}</span>` : '';
+        const concMark   = hs.conceded
+          ? '<span style="position:absolute;top:3px;left:4px;font-size:8px;opacity:.55;line-height:1;font-style:italic">c</span>' : '';
+        const concTitle  = hs.conceded ? ' · conceded' : '';
+        html += `<td class="score-cell ${cls}${nassauCls}" style="position:relative" title="H${h}: ${hs.score} (${tpLabel||'E'})${isWinner?' · skin':''}${concTitle}">
+          ${winnerDot}${concMark}${ptsBadge}
+          <div class="score-cell-inner">
+            <span class="score-gross">${hs.score}</span>
+            <span class="score-topar">${tpLabel}</span>
+          </div></td>`;
+      }
+    }
+
+    // Total cell — show pts when Stableford, strokes otherwise
+    let totalLabel, tpDisp, tpCls;
+    if (scoreboardGame === 'stableford') {
+      totalLabel = holesPlayed > 0 ? `${sfTotal}` : '—';
+      tpDisp = holesPlayed > 0 ? 'pts' : '';
+      tpCls  = 'topar-e';
+    } else {
+      totalLabel = holesPlayed > 0 ? `${totalStrokes}` : '—';
+      tpDisp = holesPlayed > 0 ? toParLabel(totalTopar) : '';
+      tpCls  = holesPlayed > 0 ? toParClass(totalTopar) : 'topar-e';
+    }
+    html += `<td class="total-cell">
+      <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:42px;">
+        <span class="total-strokes">${totalLabel}</span>
+        <span class="total-topar ${tpCls}">${tpDisp}</span>
+      </div></td>`;
+    html += '</tr>';
+  }
+
+  // Nassau: mini segment standings footer row
+  if (scoreboardGame === 'nassau' && holes.length > 0) {
+    const front = holes.filter(h => h <= 9);
+    const back  = holes.filter(h => h > 9);
+    const segWinner = holeList => {
+      if (!holeList.length) return null;
+      // finished holes only, ranked to par over them (see buildNassauPanel)
+      const totals = d.players.map(p => {
+        const ps = d.scores[String(p)] || {};
+        const done = holeList.filter(h => isResult(ps[h]));
+        return { p, t: done.reduce((a,h) => a + ps[h].score - (d.pars[h] ?? 4), 0), played: done.length };
+      }).filter(x => x.played > 0);
+      if (!totals.length) return null;
+      const min = Math.min(...totals.map(x=>x.t));
+      const winners = totals.filter(x=>x.t===min);
+      return winners.length === 1 ? (playerNames[String(winners[0].p)]??`P${winners[0].p+1}`).split(/\s+/)[0] : 'Tie';
+    };
+    const fw = segWinner(front), bw = segWinner(back), tw = segWinner(holes);
+    if (fw || bw || tw) {
+      html += `<tr style="background:var(--surface2)"><td class="pl" style="font-size:10px;color:var(--text3);font-weight:700;letter-spacing:.06em;text-transform:uppercase">Nassau</td>`;
+      for (const h of holes) {
+        const nassauCls = (h === backStart) ? ' nassau-back' : '';
+        html += `<td class="${nassauCls}"></td>`;
+      }
+      const parts = [];
+      if (front.length && fw) parts.push(`F: <strong>${fw}</strong>`);
+      if (back.length  && bw) parts.push(`B: <strong>${bw}</strong>`);
+      if (tw) parts.push(`T: <strong>${tw}</strong>`);
+      html += `<td style="font-size:11px;color:var(--text2);white-space:nowrap;padding:4px 8px">${parts.join(' · ')}</td></tr>`;
+    }
+  }
+
+  html += '</tbody></table>';
+  el.innerHTML = html;
+
+  // Skins row
+  const skinsRow = document.getElementById('skins-row');
+  if (d.players.length && Object.keys(d.skins_won || {}).length) {
+    let skinHtml = '<span style="font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);align-self:center;">Skins</span>';
+    for (const p of d.players) {
+      const name = playerNames[String(p)] ?? playerNames[p] ?? `P${p+1}`;
+      const count = (d.skins_won || {})[String(p)] ?? 0;
+      skinHtml += `<div class="skin-badge">
+        <span class="skin-name">${name}</span>
+        <span class="skin-count${count === 0 ? ' zero' : ''}">${count}</span>
+      </div>`;
+    }
+    const pending = d.skins_pending || 0;
+    if (pending > 0) {
+      skinHtml += `<span class="skin-pending">+${pending} on table</span>`;
+    }
+    skinsRow.innerHTML = skinHtml;
+    skinsRow.style.display = 'flex';
+  } else {
+    skinsRow.style.display = 'none';
+  }
+
+  // CTP row
+  const ctpRow = document.getElementById('ctp-row');
+  const ctpData = d.ctp || {};
+  const ctpHoles = Object.keys(ctpData).map(Number).sort((a, b) => a - b);
+  if (ctpHoles.length) {
+    let ctpHtml = '<span class="ctp-label">Closest to Pin</span>';
+    const best = ctpOverall(ctpData);
+    if (best) {
+      const bestName = playerNames[String(best.player)] ?? playerNames[best.player] ?? `P${best.player+1}`;
+      ctpHtml += `<div class="ctp-hole ctp-winner">
+        <div class="ctp-hole-label">Overall · H${best.hole}</div>
+        <div class="ctp-entry">
+          <span class="ctp-name">${bestName}</span>
+          <span class="ctp-dist leader">${fmtFeet(best.dist)}</span>
+        </div>
+      </div>`;
+    }
+    for (const h of ctpHoles) {
+      const entries = ctpData[String(h)];
+      if (!entries || !entries.length) continue;
+      const leader = entries[0];
+      const leaderName = playerNames[String(leader.player)] ?? playerNames[leader.player] ?? `P${leader.player+1}`;
+      const leaderDist = fmtFeet(leader.dist);
+      let othersHtml = '';
+      for (let i = 1; i < entries.length; i++) {
+        const e = entries[i];
+        const n = playerNames[String(e.player)] ?? playerNames[e.player] ?? `P${e.player+1}`;
+        const dist = fmtFeet(e.dist);
+        othersHtml += `${n} ${dist}  `;
+      }
+      ctpHtml += `<div class="ctp-hole">
+        <div class="ctp-hole-label">H${h}</div>
+        <div class="ctp-entry">
+          <span class="ctp-name">${leaderName}</span>
+          <span class="ctp-dist">${leaderDist}</span>
+        </div>
+        ${othersHtml ? `<div class="ctp-others">${othersHtml.trim()}</div>` : ''}
+      </div>`;
+    }
+    ctpRow.innerHTML = ctpHtml;
+    ctpRow.style.display = 'flex';
+  } else {
+    ctpRow.style.display = 'none';
+  }
+
+  // Stats row (GIR / FIR / Putts)
+  const statsRow = document.getElementById('stats-row');
+  const holesPlayed = d.holes ? d.holes.filter(h => {
+    return d.players.some(p => (d.scores[String(p)] || {})[h]);
+  }).length : 0;
+  const firEligible = d.fir_eligible || 0;
+
+  if (d.players.length && holesPlayed > 0) {
+    const sections = [
+      { label: 'GIR', key: 'gir', denom: holesPlayed, unit: '' },
+      { label: 'FIR', key: 'fir', denom: firEligible,  unit: '' },
+      { label: 'Putts', key: 'putts', denom: null, unit: '' },
+    ];
+    let statsHtml = '';
+    for (const sec of sections) {
+      statsHtml += `<span class="stats-label">${sec.label}</span><div class="stats-group">`;
+      for (const p of d.players) {
+        const name = playerNames[String(p)] ?? `P${p+1}`;
+        const val = (d[sec.key] || {})[String(p)] ?? 0;
+        const sub = sec.denom ? `${val}/${sec.denom}` : String(val);
+        statsHtml += `<div class="stat-card">
+          <div class="stat-card-name">${name}</div>
+          <div class="stat-card-val">${sub}</div>
+        </div>`;
+      }
+      statsHtml += '</div>';
+    }
+    statsRow.innerHTML = statsHtml;
+    statsRow.style.display = 'flex';
+  } else {
+    statsRow.style.display = 'none';
+  }
+
+  renderPaceRow(d);
+}
+
+// ── Shot list ──
+async function refreshShots() {
+  try {
+    await ready;
+    renderShots(await V1.shots(150));
+  } catch(e) {}
+}
+
+// Pull carry/ball_speed/club_speed from most recent non-putt shot for stat bar
+function updateStatBarFromShots(shots) {
+  const nonPutt = shots.find(s => s.carry && s.carry > 1);
+  if (nonPutt) {
+    document.getElementById('s-carry').textContent   = nonPutt.carry   ? Math.round(nonPutt.carry)   + ' yd' : '—';
+    // launch_speed is GSPro's ball speed
+    document.getElementById('s-bspeed').textContent  = nonPutt.launch_speed ? fmt(nonPutt.launch_speed, 1) + ' mph' : '—';
+    document.getElementById('s-cspeed').textContent  = nonPutt.club_speed  ? fmt(nonPutt.club_speed,  1) + ' mph' : '—';
+  }
+}
+
+function renderShots(shots) {
+  updateStatBarFromShots(shots);
+  const tbody = document.getElementById('shot-tbody');
+  if (!shots.length) {
+    tbody.innerHTML = '<tr><td colspan="14" class="empty-state"><strong>—</strong>No shots yet</td></tr>';
+    return;
+  }
+  let rows = '';
+  shots.forEach((s, i) => {
+    const sc = surfClass(s.surface);
+    const surfLabel = s.surface
+      ? s.surface.charAt(0).toUpperCase() + s.surface.slice(1)
+      : (s.putt ? 'Putt' : '—');
+
+    let flags = '';
+    if (s.holed)      flags += '<span class="flag flag-holed">Holed</span>';
+    if (s.hazard_water) flags += '<span class="flag flag-water">Water</span>';
+    else if (s.hazard) flags += '<span class="flag flag-hazard">Hazard</span>';
+    if (s.mulligan)   flags += '<span class="flag flag-mull">Mull</span>';
+
+    rows += `<tr>
+      <td class="num" style="color:var(--text3)">${i+1}</td>
+      <td class="num">${s.hole}</td>
+      <td class="num">P${(s.player ?? 0)+1}</td>
+      <td class="num">${s.shot_seq}</td>
+      <td class="num r">${fmtDist(s.distance_to_pin, !!s.on_green && !s.holed)}</td>
+      <td><span class="surf-chip ${sc}">${surfLabel}</span></td>
+      <td class="num r">${s.carry ? Math.round(s.carry) : '—'}</td>
+      <td class="num r">${fmt(s.launch_speed, 1)}</td>
+      <td class="num r">${fmt(s.vla, 1)}</td>
+      <td class="num r">${fmt(s.hla, 1)}</td>
+      <td class="num r">${s.total_spin ? Math.round(s.total_spin) : '—'}</td>
+      <td class="num r">${fmt(s.club_speed, 1)}</td>
+      <td class="num r">${s.club_path != null ? (s.club_path > 0 ? '+' : '') + fmt(s.club_path, 1) + '°' : '—'}</td>
+      <td>${flags || '<span style="color:var(--text3)">—</span>'}</td>
+    </tr>`;
+  });
+  tbody.innerHTML = rows;
+}
+
+// ── Timers ──
+function fmtDuration(secs) {
+  if (secs == null || isNaN(secs)) return '—';
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = Math.floor(secs % 60);
+  if (h > 0) return `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  return `${m}:${String(s).padStart(2,'0')}`;
+}
+
+function fmtSecs(secs) {
+  if (secs == null || isNaN(secs)) return '—';
+  if (secs < 60) return `${Math.round(secs)}s`;
+  return fmtDuration(secs);
+}
+
+function tickClock() {
+  const el = document.getElementById('s-round-time');
+  if (!el) return;
+  if (!roundStartedAt) { el.textContent = '—'; return; }
+  const end = roundEndedAt ? Date.parse(roundEndedAt) : Date.now();
+  const elapsed = (end - Date.parse(roundStartedAt)) / 1000;
+  el.textContent = fmtDuration(elapsed) + (roundEndedAt ? ' ✓' : '');
+
+  // Idle timers only meaningful during live play
+  if (timerData && !roundEndedAt) renderIdleTimers();
+}
+
+function renderIdleTimers() {
+  const now = Date.now();
+  for (const [pStr, t] of Object.entries(timerData)) {
+    const idleEl = document.getElementById(`pace-idle-${pStr}`);
+    if (!idleEl) continue;
+    if (!t.last_fired_at) { idleEl.textContent = ''; continue; }
+    const idle = (now - Date.parse(t.last_fired_at)) / 1000;
+    const slow = idle > 90;  // flag if > 90s since last shot
+    idleEl.textContent = `idle ${fmtSecs(idle)}`;
+    idleEl.className = 'pace-card-idle ' + (slow ? 'pace-idle-slow' : 'pace-idle-ok');
+  }
+}
+
+function renderPaceRow(d) {
+  const paceRow = document.getElementById('pace-row');
+  const { players, player_names: pn, timers } = d;
+  timerData = timers || null;
+
+  if (!players.length || !timers) { paceRow.style.display = 'none'; return; }
+  const hasAny = players.some(p => (timers[String(p)] || {}).shots_timed > 0);
+  if (!hasAny) { paceRow.style.display = 'none'; return; }
+
+  let html = '<span class="pace-label">Pace</span>';
+  const isEnded = !!roundEndedAt;
+  if (isEnded) html += '<span class="pace-label" style="color:var(--accent)">FINAL</span>';
+
+  for (const p of players) {
+    const name = (pn||{})[String(p)] ?? `P${p+1}`;
+    const t = (timers[String(p)] || {});
+    const avg = t.avg_prep_s != null ? fmtSecs(t.avg_prep_s) : '—';
+    const max = t.max_prep_s != null ? fmtSecs(t.max_prep_s) : '—';
+    const idleEl = isEnded ? '' : `<div class="pace-card-idle pace-idle-ok" id="pace-idle-${p}"></div>`;
+    html += `<div class="pace-card">
+      <div class="pace-card-name">${name}</div>
+      <div class="pace-card-val" title="avg prep time">${avg}</div>
+      <div class="pace-card-sub">avg · max ${max}</div>
+      ${idleEl}
+    </div>`;
+  }
+  paceRow.innerHTML = html;
+  paceRow.style.display = 'flex';
+  renderIdleTimers();
+}
+
+// ── Live hole map ──
+async function refreshLiveHoleMap() {
+  const section = document.getElementById('live-hole-section');
+  if (!section) return;
+
+  const rid  = lastScoreboardData?.round_id;
+  const hole = lastLiveHole;
+  if (!rid || !hole) { section.style.display = 'none'; return; }
+
+  let data;
+  try {
+    data = await V1.holeMap(rid, hole);
+  } catch(e) { return; }
+  if (!data || data.error || !data.geo?.green_center) { section.style.display = 'none'; return; }
+
+  // Skip re-render when shots haven't changed
+  const shotKey = JSON.stringify({ rid, hole, counts: Object.fromEntries(
+    Object.entries(data.shots || {}).map(([k,v]) => [k, v.length])
+  )});
+  if (shotKey === _lhmShotKey) return;
+  _lhmShotKey = shotKey;
+
+  const par     = data.par ?? '?';
+  const pNames  = data.player_names || {};
+  const shots   = data.shots || {};
+
+  const svgStr = buildHoleMapSvg(data, null); // null = live mode, all players equal weight
+  if (!svgStr) { section.style.display = 'none'; return; }
+
+  // Per-player shot summary rows
+  let playersHtml = '';
+  for (const [pk, pShots] of Object.entries(shots).sort()) {
+    const pIdx   = parseInt(pk);
+    const color  = PLAYER_COLORS[pIdx % PLAYER_COLORS.length];
+    const name   = pNames[pk] ?? `P${pIdx+1}`;
+    const nonPutt = pShots.filter(s => !s.putt);
+    const last   = nonPutt[nonPutt.length - 1];
+    const dtpFmt = last?.dtp != null ? fmtProx(last.dtp, !!last.on_green && !last.holed) : '';
+    const onGreen = !!last?.on_green;
+    const pips   = nonPutt.map(s => {
+      const outline = s.on_green ? ';outline:2px solid #86efac;outline-offset:-1px' : '';
+      return `<div class="lhm-shot-pip" style="background:${color}${outline}">${s.n}</div>`;
+    }).join('') || '<span style="color:var(--text3);font-size:11px">waiting…</span>';
+    playersHtml += `<div class="lhm-player-row">
+      <div class="lhm-player-color" style="background:${color}"></div>
+      <span class="lhm-player-name">${name}</span>
+      <div class="lhm-shot-trail">${pips}</div>
+      ${dtpFmt ? `<span class="lhm-dtp">${onGreen ? '📍 ' : ''}${dtpFmt}</span>` : ''}
+    </div>`;
+  }
+
+  section.innerHTML = `<div class="lhm-wrap">
+    <div>${svgStr}</div>
+    <div class="lhm-info">
+      <div>
+        <div class="lhm-hole-num">Hole ${hole}</div>
+        <div class="lhm-hole-sub">Par ${par}</div>
+      </div>
+      <div class="lhm-players">${playersHtml}</div>
+    </div>
+  </div>`;
+  section.style.display = 'block';
+}
+
+// ── Polling loop ──
+async function tick() {
+  await refreshLive();
+  if (activeTab === 'scoreboard') {
+    await refreshScoreboard();
+    await refreshLiveHoleMap();
+  }
+  if (activeTab === 'shots') await refreshShots();
+  if (activeTab === 'history' && !historyLoaded) await loadHistory();
+}
+
+tick();
+setInterval(tick, 3000);
+setInterval(tickClock, 1000);
+</script>
+</body>
+</html>
