@@ -116,5 +116,38 @@ class Pages(unittest.TestCase):
                     self.assertEqual(r.returncode, 0, f"{page.name}: {r.stderr}")
 
 
+class Handicaps(unittest.TestCase):
+    """data.js only reshapes the API's handicaps answer: it must keep the API's figures and drop players
+    the API knows nothing of."""
+
+    def run_js(self, body):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        js = ("globalThis.location = { protocol: 'http:', hostname: 'x' };\n"
+              + (ROOT / "web" / "data.js").read_text(encoding="utf-8") + "\nglobalThis.V1 = V1;\n" + body)
+        r = subprocess.run([node, "-e", js], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_players_with_a_handicap_keep_the_apis_figures(self):
+        out = self.run_js("""
+          const h = V1.toHandicaps({ gspro_counts: true, players: [
+            { index: 3, name: 'A', hcp: -25, source: 'profile', net_strokes: 12, net_to_par: 4, net_holes: 2,
+              holes: [{ hole: 1, pops: 2, gspro_pops: 2, source: 'gspro', net: 7 }, { hole: 7, pops: 2, gspro_pops: null, source: 'computed', net: null }] },
+            { index: 0, name: 'B', hcp: null, source: null, net_strokes: null, net_to_par: null, net_holes: 0, holes: [] }] });
+          console.log(JSON.stringify(h));""")
+        self.assertTrue(out["counts"])
+        self.assertEqual(list(out["players"]), ["3"])                       # the player with nothing known is left out
+        self.assertEqual(out["players"]["3"]["holes"]["7"], {"pops": 2, "gspro_pops": None, "net": None})
+        self.assertEqual(out["players"]["3"]["net_strokes"], 12)
+
+    def test_no_handicaps_is_null(self):
+        out = self.run_js("""
+          console.log(JSON.stringify([V1.toHandicaps(null),
+            V1.toHandicaps({ gspro_counts: false, players: [{ index: 0, source: null, holes: [] }] })]));""")
+        self.assertEqual(out, [None, None])
+
+
 if __name__ == "__main__":
     unittest.main()

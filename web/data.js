@@ -36,9 +36,25 @@ const V1 = (() => {
     };
   }
 
+  // The handicaps answer as the pages draw it, or null when nobody has a handicap the API knows of (or the
+  // API predates the route). `counts`: GSPro has logged handicap strokes this round, i.e. its own handicap
+  // scoring is on. Per player: hcp as GSPro prints it, and per hole the pops, GSPro's own figure once played,
+  // and the net score of a finished hole. Nothing is worked out here.
+  function toHandicaps(h) {
+    const known = h && h.players.filter(p => p.source);
+    if (!known || !known.length) return null;
+    return {
+      counts: h.gspro_counts,
+      players: byKey(known, 'index', p => ({
+        hcp: p.hcp, source: p.source, net_strokes: p.net_strokes, net_to_par: p.net_to_par, net_holes: p.net_holes,
+        holes: byKey(p.holes, 'hole', x => ({ pops: x.pops, gspro_pops: x.gspro_pops, net: x.net })),
+      })),
+    };
+  }
+
   // `card`, `stats`, `pace`: the round's three answers, or null while the scoring service has
-  // not worked the round out.
-  function toScoreboard(round, card, stats, pace) {
+  // not worked the round out. `hcp`: the handicaps answer, or null.
+  function toScoreboard(round, card, stats, pace, hcp = null) {
     const head = {
       round_id: round.id, round_started_at: iso(round.started_at), round_ended_at: iso(round.ended_at),
       course: round.course, course_name: round.course_name ?? '', player_names: names(round),
@@ -48,6 +64,7 @@ const V1 = (() => {
         ...head, context: 'not_ready', players: [], holes: [], completed_holes: [], pars: {}, scores: {},
         skins_won: {}, hole_winner: {}, skins_pending: 0, teams: null, ctp: {}, gir: {}, fir: {},
         fir_eligible: 0, putts: {}, longest_drive: {}, sand_save: {}, proximity: {}, timers: {},
+        handicaps: null,
       };
     }
     const scored = card.players.filter(p => p.totals);
@@ -66,6 +83,7 @@ const V1 = (() => {
       skins_won: each(s => s?.skins_won ?? 0),
       hole_winner: byKey(stats.skins.holes, 'hole', h => h.winner == null ? null : String(h.winner)),
       skins_pending: stats.skins.pending,
+      handicaps: toHandicaps(hcp),
       teams: card.teams && card.teams.map((t, i) => ({
         team: t.team, label: `Team ${i + 1}`, players: t.players,
         scores: byKey(t.holes, 'hole', entry),
@@ -176,7 +194,7 @@ const V1 = (() => {
 
   return {
     setBase: url => { base = url; held = null; },
-    toLive, toScoreboard, toRounds, toShots, toHoleMap,
+    toLive, toScoreboard, toHandicaps, toRounds, toShots, toHoleMap,
 
     live: async () => toLive(await state()),
 
@@ -186,7 +204,9 @@ const V1 = (() => {
       // 503: the scoring service has not worked this round out
       const [card, stats, pace] = await Promise.all(['scorecard', 'stats', 'pace']
         .map(what => get(`/v1/rounds/${round.id}/${what}`, [503])));
-      return toScoreboard(round, card, stats, pace);
+      // 404: an API from before handicaps; 503: not worked out yet. Either way the page just has none.
+      const hcp = await get(`/v1/rounds/${round.id}/handicaps`, [404, 503]).catch(() => null);
+      return toScoreboard(round, card, stats, pace, hcp);
     },
 
     rounds: async () => toRounds(await pages('/v1/rounds?limit=500')),

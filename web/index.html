@@ -325,6 +325,10 @@ tbody tr:hover td { background: var(--surface2); }
 .sc-double { background: var(--double-bg); }
 .sc-double .score-gross, .sc-double .score-topar { color: var(--double-fg); }
 .sc-empty  { background: transparent; }
+/* Net mode: a handicap stroke on the hole, as GSPro marks it (one dot a stroke); a plus handicap shows +1 */
+.pop-mark { position: absolute; bottom: 1px; right: 4px; font-size: 15px; line-height: 1; letter-spacing: 0;
+            color: var(--text2, var(--text3)); font-weight: 700; pointer-events: none; }
+.net-note { font-size: 11px; color: var(--text3); margin: 0 0 6px; }
 /* a hole the player is still playing: strokes so far, no result yet */
 .sc-playing { background: transparent; outline: 1px dashed var(--border2); outline-offset: -5px; }
 .sc-playing .score-gross { color: var(--text3); font-weight: 600; }
@@ -995,6 +999,7 @@ td.nassau-back { border-left: 2px solid var(--accent-dim) !important; }
     <button class="game-toggle" data-game="skins"      onclick="toggleGame('skins')">Skins</button>
     <button class="game-toggle" data-game="stableford" onclick="toggleGame('stableford')">Stableford</button>
     <button class="game-toggle" data-game="nassau"     onclick="toggleGame('nassau')">Nassau</button>
+    <button class="game-toggle" data-game="net"        onclick="toggleGame('net')">Net</button>
   </div>
   <div class="legend">
     <div class="legend-item"><div class="legend-swatch" style="background:var(--eagle-bg);outline:1px solid var(--eagle-fg)"></div>Eagle or better</div>
@@ -1218,6 +1223,7 @@ document.addEventListener('DOMContentLoaded', () => {
   opsFetch().then(scheduleOps);
 });
 let scoreboardGame = null;
+let netAutoRound = null;     // the round Net was last switched on for by itself (once per round; the toggle stays the user's)
 let lastScoreboardData = null;
 let roundStartedAt = null;   // ISO string, set on each scoreboard refresh
 let roundEndedAt   = null;   // ISO string when round is complete, else null
@@ -1228,10 +1234,25 @@ let _lhmShotKey  = null; // fingerprint to skip redundant re-renders
 
 function toggleGame(game) {
   scoreboardGame = scoreboardGame === game ? null : game;
+  syncGameButtons();
+  if (lastScoreboardData) renderScoreboard(lastScoreboardData);
+}
+function syncGameButtons() {
   document.querySelectorAll('.game-toggle').forEach(b =>
     b.classList.toggle('active', b.dataset.game === scoreboardGame)
   );
-  if (lastScoreboardData) renderScoreboard(lastScoreboardData);
+}
+
+// ── Handicaps (Net mode). Pops and net scores are the API's (bay-rules's); these only draw them. ──
+// Pops of a player on a hole, ahead of play too: dots as GSPro marks them (x, xx); a plus handicap gives +1.
+function popMark(hc, p, h) {
+  const n = hc?.players[String(p)]?.holes[String(h)]?.pops;
+  if (!n) return '';
+  return `<span class="pop-mark">${n > 0 ? '\u2022'.repeat(n) : '+' + (-n)}</span>`;
+}
+function popTitle(hc, p, h) {
+  const n = hc?.players[String(p)]?.holes[String(h)]?.pops;
+  return n ? ` · ${n > 0 ? n + (n === 1 ? ' stroke' : ' strokes') : 'gives ' + (-n) + ' back'}` : '';
 }
 
 function switchTab(name, btn) {
@@ -2543,9 +2564,9 @@ function surfClass(s) {
 function isResult(e) { return !!e && !e.in_progress; }
 
 // Scoreboard cell for a hole still being played: the strokes so far, dimmed, no colour.
-function playingCell(h, e, extraCls) {
+function playingCell(h, e, extraCls, mark = '') {
   return `<td class="score-cell sc-playing${extraCls}" style="position:relative" title="H${h}: ${e.score} so far, not finished">
-    <div class="score-cell-inner"><span class="score-gross">${e.score}</span><span class="score-topar">…</span></div></td>`;
+    ${mark}<div class="score-cell-inner"><span class="score-gross">${e.score}</span><span class="score-topar">…</span></div></td>`;
 }
 
 function scoreClass(topar) {
@@ -2735,17 +2756,30 @@ function renderScoreboard(d) {
     return;
   }
 
+  // GSPro counting handicaps (its own `HCP:` lines have come through): show Net, once per round, unless the
+  // user already picked a game.
+  if (d.handicaps?.counts && scoreboardGame === null && netAutoRound !== d.round_id) {
+    scoreboardGame = 'net';
+    netAutoRound = d.round_id;
+    syncGameButtons();
+  }
+  const hc = (scoreboardGame === 'net' && !(d.teams && d.teams.length)) ? d.handicaps : null;
+  const netNote = scoreboardGame !== 'net' || (d.teams && d.teams.length) ? ''
+    : !d.handicaps ? '<div class="net-note">Net: no handicaps found for these players.</div>'
+    : d.handicaps.counts ? '<div class="net-note">Net scores. GSPro is counting handicaps this round.</div>'
+    : '<div class="net-note">Net scores from the players\u2019 saved handicaps. GSPro itself has not logged handicap strokes this round (its own handicap scoring may be off).</div>';
+
   const holes = d.holes;
   const backStart = holes.find(h => h > 9) ?? null; // first back-9 hole (for Nassau divider)
   const sfPtsMap  = scoreboardGame === 'stableford' ? computeStableford(d) : null;
 
-  let html = '<table class="scoreboard-table"><thead><tr>';
+  let html = netNote + '<table class="scoreboard-table"><thead><tr>';
   html += '<th class="th-player">Player</th>';
   for (const h of holes) {
     const nassauCls = (scoreboardGame === 'nassau' && h === backStart) ? ' nassau-back' : '';
     html += `<th class="${nassauCls}" title="Hole ${h} Par ${d.pars[h]}">${h}</th>`;
   }
-  const totalHeader = scoreboardGame === 'stableford' ? 'Pts' : 'Total';
+  const totalHeader = scoreboardGame === 'stableford' ? 'Pts' : scoreboardGame === 'net' ? 'Net' : 'Total';
   html += `<th class="th-total">${totalHeader}</th></tr></thead><tbody>`;
 
   // Par row
@@ -2787,13 +2821,19 @@ function renderScoreboard(d) {
     for (const h of holes) {
       const hs = ps[h];
       const nassauCls = (scoreboardGame === 'nassau' && h === backStart) ? ' nassau-back' : '';
+      const mark = popMark(hc, p, h);
       if (!hs) {
-        html += `<td class="score-cell sc-empty${nassauCls}"></td>`;
+        html += `<td class="score-cell sc-empty${nassauCls}" style="position:relative"${mark ? ` title="H${h}${popTitle(hc, p, h)}"` : ''}>${mark}</td>`;
       } else if (!isResult(hs)) {
-        html += playingCell(h, hs, nassauCls);
+        html += playingCell(h, hs, nassauCls, mark);
       } else {
-        const cls      = scoreClass(hs.to_par);
-        const tpLabel  = toParLabel(hs.to_par);
+        // Net mode: a finished hole shows its net score (the API's), coloured against par.
+        const netHole = hc?.players[String(p)]?.holes[String(h)]?.net;
+        const showNet = netHole != null;
+        const netTp   = showNet && d.pars[h] != null ? netHole - d.pars[h] : null;
+        const cls      = showNet ? scoreClass(netTp) : scoreClass(hs.to_par);
+        const tpLabel  = showNet ? toParLabel(netTp) : toParLabel(hs.to_par);
+        const shown    = showNet ? netHole : hs.score;
         const holeWinner = (d.hole_winner || {})[String(h)];
         const isWinner   = holeWinner !== null && holeWinner !== undefined && String(holeWinner) === String(p);
         const winnerDot  = (isWinner && scoreboardGame === 'skins')
@@ -2803,10 +2843,11 @@ function renderScoreboard(d) {
         const concMark   = hs.conceded
           ? '<span style="position:absolute;top:3px;left:4px;font-size:8px;opacity:.55;line-height:1;font-style:italic">c</span>' : '';
         const concTitle  = hs.conceded ? ' · conceded' : '';
-        html += `<td class="score-cell ${cls}${nassauCls}" style="position:relative" title="H${h}: ${hs.score} (${tpLabel||'E'})${isWinner?' · skin':''}${concTitle}">
-          ${winnerDot}${concMark}${ptsBadge}
+        const netTitle = showNet ? ` · net ${netHole}, gross ${hs.score}${popTitle(hc, p, h)}` : '';
+        html += `<td class="score-cell ${cls}${nassauCls}" style="position:relative" title="H${h}: ${shown} (${tpLabel||'E'})${netTitle}${isWinner?' · skin':''}${concTitle}">
+          ${winnerDot}${concMark}${ptsBadge}${mark}
           <div class="score-cell-inner">
-            <span class="score-gross">${hs.score}</span>
+            <span class="score-gross">${shown}</span>
             <span class="score-topar">${tpLabel}</span>
           </div></td>`;
       }
@@ -2818,6 +2859,13 @@ function renderScoreboard(d) {
       totalLabel = holesPlayed > 0 ? `${sfTotal}` : '—';
       tpDisp = holesPlayed > 0 ? 'pts' : '';
       tpCls  = 'topar-e';
+    } else if (hc?.players[String(p)]?.net_holes > 0) {
+      // Net: the API's totals. A total over fewer holes than were finished is partial, and says so.
+      const ph = hc.players[String(p)];
+      const partial = ph.net_holes < holesPlayed;
+      totalLabel = `${ph.net_strokes}${partial ? '*' : ''}`;
+      tpDisp = ph.net_to_par == null ? '' : toParLabel(ph.net_to_par);
+      tpCls  = ph.net_to_par == null ? 'topar-e' : toParClass(ph.net_to_par);
     } else {
       totalLabel = holesPlayed > 0 ? `${totalStrokes}` : '—';
       tpDisp = holesPlayed > 0 ? toParLabel(totalTopar) : '';
