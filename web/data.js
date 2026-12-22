@@ -24,8 +24,10 @@ const V1 = (() => {
       round_id: r.id, course: r.course, course_name: r.course_name ?? '', started_at: iso(r.started_at),
       players: r.players.map(p => p.index), player_names: names(r), ended_at: iso(r.ended_at),
       last_shot: s && {
-        player: s.player, hole: s.hole, distance_to_pin: s.result.distance_to_pin_m,
+        id: s.id, player: s.player, hole: s.hole, distance_to_pin: s.result.distance_to_pin_m,
         on_green: s.result.on_green, holed: s.result.holed, surface: s.result.first_bounce_surface,
+        putt: s.result.putt, carry: s.result.carry_yd, launch_speed: s.launch.ball_speed_mph,
+        club_speed: s.club?.speed_mph ?? null,
       },
       up_next: t && {
         hole: t.hole, player: { player: t.player.index, name: t.player.name },
@@ -194,6 +196,8 @@ const V1 = (() => {
 
   return {
     setBase: url => { base = url; held = null; },
+    // The live event stream (server-sent events), for an EventSource.
+    eventsUrl: () => base + '/v1/events',
     toLive, toScoreboard, toHandicaps, toRounds, toShots, toHoleMap,
 
     live: async () => toLive(await state()),

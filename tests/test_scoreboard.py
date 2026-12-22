@@ -149,5 +149,131 @@ class Handicaps(unittest.TestCase):
         self.assertEqual(out, [None, None])
 
 
+class LiveStatBar(unittest.TestCase):
+    """The CARRY / BALL SPEED / CLUB SPEED tiles and the ROUND clock were filled only by the Shot List
+    and Scoreboard tabs' own refreshes, and the Shot List showed P1/P2 for players."""
+
+    run_js = Handicaps.run_js
+
+    def test_live_carries_the_last_shots_figures(self):
+        out = self.run_js("""
+          const live = V1.toLive({ round: { id: 'r', course: 'c', started_at: 100, ended_at: null,
+                                            players: [{ index: 0, name: 'A' }] },
+            turn: null, last_shot: { id: 's9', player: 0, hole: 3, launch: { ball_speed_mph: 166.1 },
+              club: { speed_mph: 112.4 }, result: { carry_yd: 276.46, putt: false, holed: false, on_green: false,
+              distance_to_pin_m: 50, first_bounce_surface: 'fairway' } } });
+          console.log(JSON.stringify(live.last_shot));""")
+        self.assertEqual((out["id"], out["putt"], out["carry"], out["launch_speed"], out["club_speed"]),
+                         ("s9", False, 276.46, 166.1, 112.4))
+
+    def test_every_tab_fills_the_tiles_and_the_clock_from_the_live_answer(self):
+        html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        live = html[html.index("async function refreshLive()"):html.index("// ── Scoreboard ──")]
+        self.assertIn("refreshShotTiles(d)", live)
+        self.assertIn("roundStartedAt = d.started_at", live)
+        self.assertIn("roundEndedAt   = d.ended_at", live)
+        tick = html[html.index("async function tick()"):html.index("function refreshSoon(")]
+        self.assertIn("await refreshLive();", tick.split("if (activeTab")[0])  # before any tab test: every tab
+
+    def test_the_shot_list_names_its_players(self):
+        html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        shots = html[html.index("function renderShots("):html.index("// ── Timers ──")]
+        self.assertIn("livePlayerNames[String(s.player)]", shots)
+        self.assertNotIn("P${(s.player", shots)
+
+
+class OpsOutageBanner(unittest.TestCase):
+    """The Ops tab shows Ops's outage line as a banner, once, above the problems."""
+
+    def test_the_ops_tab_shows_the_outage_banner(self):
+        html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        ops = html[html.index("function renderOps()"):]
+        self.assertIn("d.outage && d.outage.text", ops)
+        self.assertIn("'ops-outage'", ops)
+        self.assertIn("!(outage && p.outage)", ops)                 # not repeated in the problem list
+        self.assertLess(ops.index("'ops-outage'"), ops.index("'ops-problem '"))
+        self.assertIn(".ops-outage {", html)
+
+
+class EventRefresh(unittest.TestCase):
+    """The page reads on bay-api's events: bursts make one read, a dropped stream is opened again."""
+
+    def run_js(self, body):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        code = html[html.index("function refreshSoon("):html.index("let streamUp")]
+        js = ("""
+          const timers = []; globalThis.setTimeout = (f, ms) => { timers.push({ f, ms }); return timers.length; };
+          const runTimers = async () => { while (timers.length) { await timers.shift().f(); await null; } };
+          const made = [];
+          globalThis.EventSource = class { constructor(url) { this.url = url; this.on = {}; this.readyState = 0; made.push(this); }
+            addEventListener(t, f) { this.on[t] = f; } close() { this.closed = true; } };
+          EventSource.CLOSED = 2;
+          const onDoc = {}; globalThis.document = { hidden: false, addEventListener(t, f) { onDoc[t] = f; } };
+          let ticks = 0, release = null;
+          async function tick() { ticks++; await new Promise(r => { release = r; }); }
+        """ + code + body)
+        r = subprocess.run([node, "-e", js], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_a_burst_of_events_makes_one_read_and_one_more_for_what_came_during_it(self):
+        out = self.run_js("""
+          (async () => {
+            refreshSoon(); refreshSoon(); refreshSoon();
+            const waiting = timers.length;
+            const run1 = timers.shift().f();                 // one read starts
+            const first = ticks;
+            refreshSoon(); refreshSoon();                    // events while it runs
+            await timers.shift().f();                        // finds it running: one more is owed
+            release(); await run1;                           // the first ends and asks for the one more
+            const run2 = timers.shift().f(); release(); await run2;
+            console.log(JSON.stringify({ waiting, first, after: ticks, left: timers.length }));
+          })();""")
+        self.assertEqual((out["waiting"], out["first"], out["after"], out["left"]), (1, 1, 2, 0))
+
+    def test_the_stream_is_followed_and_opened_again_when_refused(self):
+        out = self.run_js("""
+          const seen = [], links = [];
+          followApiEvents(() => 'http://x:7486/v1/events', ['shot.recorded', 'turn.changed'], e => seen.push(e.type), up => links.push(up));
+          const es = made[0];
+          es.onopen(); es.on['shot.recorded']({ type: 'shot.recorded' }); es.on['turn.changed']({ type: 'turn.changed' });
+          es.readyState = 0; es.onerror();                   // the browser reconnects by itself
+          const before = made.length + timers.length;
+          es.readyState = 2; es.onerror();                   // refused: opened again after a pause
+          const pause = timers[0].ms; timers.shift().f();
+          console.log(JSON.stringify({ url: es.url, seen, links, before, after: made.length, closed: !!es.closed, pause,
+                                       types: Object.keys(made[1].on) }));""")
+        self.assertEqual(out["url"], "http://x:7486/v1/events")
+        self.assertEqual(out["seen"], ["shot.recorded", "turn.changed"])
+        self.assertEqual(out["links"], [True, False, False])
+        self.assertEqual((out["before"], out["after"], out["closed"], out["pause"]), (1, 2, True, 2000))
+        self.assertEqual(out["types"], ["shot.recorded", "turn.changed"])
+
+    def test_the_page_follows_the_round_and_reads_slowly_while_the_stream_is_up(self):
+        html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("setInterval(tick,", html)
+        live = html[html.index("const LIVE_EVENTS"):html.index("setInterval(tickClock")]
+        for t in ("round.started", "round.ended", "turn.changed", "shot.recorded", "shot.rested", "hole.completed"):
+            self.assertIn("'%s'" % t, live)
+        self.assertIn("streamUp || document.hidden ? 30000 : 3000", live)
+        tv = html[html.index("async function refreshTvPanel()"):html.index("// Broadcast-style panel")]
+        self.assertNotIn("setTimeout", tv)                                  # the TV panel reads on events
+
+    def test_a_tab_behind_another_holds_no_stream(self):
+        out = self.run_js("""
+          const links = [];
+          followApiEvents(() => 'http://x:7486/v1/events', ['turn.changed'], () => {}, up => links.push(up));
+          made[0].onopen();
+          document.hidden = true; onDoc.visibilitychange();
+          const closed = !!made[0].closed, whileHidden = made.length;
+          document.hidden = false; onDoc.visibilitychange(); onDoc.visibilitychange();
+          console.log(JSON.stringify({ links, closed, whileHidden, after: made.length }));""")
+        self.assertEqual((out["links"], out["closed"]), ([True, False], True))
+        self.assertEqual((out["whileHidden"], out["after"]), (1, 2))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -832,6 +832,13 @@ td.nassau-back { border-left: 2px solid var(--accent-dim) !important; }
   border: 1px solid var(--border2); border-radius: var(--radius); padding: 5px 11px;
 }
 .ops-link:hover { color: var(--text); border-color: var(--text3); }
+/* Outage banner: the Ops services themselves are down (health's `outage`). Nothing restarts itself, so it is loud. */
+.ops-outage {
+  margin: 0 0 12px; padding: 14px 16px; border-radius: var(--radius);
+  background: #3d1010; border: 2px solid var(--ops-bad);
+}
+.ops-outage .w { font-size: 19px; font-weight: 700; color: var(--ops-bad); }
+.ops-outage .h { font-size: 14px; color: var(--text); margin-top: 4px; }
 .ops-section { font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
                color: var(--text3); margin: 18px 0 8px; font-weight: 600; }
 .ops-problem {
@@ -1230,6 +1237,7 @@ let roundEndedAt   = null;   // ISO string when round is complete, else null
 let timerData = null;        // timers object from last scoreboard fetch
 let lastRenderedRoundId = null;
 let lastLiveHole = null;
+let livePlayerNames = {};   // the round's player names, from the live answer
 let _lhmShotKey  = null; // fingerprint to skip redundant re-renders
 
 function toggleGame(game) {
@@ -1274,10 +1282,11 @@ function switchTab(name, btn) {
     stopTvVideo();
     _tvRunning = false;
   }
+  refreshSoon(0);   // the opened tab's figures now, not at the next event
 }
 
 // ── Ops tab ──
-// Data comes from ops/supervisor.py on 7481 (ports.ops), not from api.py, so this
+// Data comes from bay-ops's supervisor.py on 7481 (ports.ops), not from api.py, so this
 // tab still tells the truth when api.py is the thing that has died. Built from
 // location.hostname so it works from a phone or the iPad, never localhost.
 let OPS_BASE = `${location.protocol}//${location.hostname}:7481`;
@@ -1466,10 +1475,8 @@ function renderOps() {
     box.append(opsEl('div', 't', 'The session health panel is not running.'));
     const b = opsEl('div', 'b');
     b.append(document.createTextNode('The services themselves may be fine — this only means nothing is watching them. Start it with '));
-    b.append(opsEl('code', null, 'Start GSPro Session'));
-    b.append(document.createTextNode(' on the desktop, or '));
-    b.append(opsEl('code', null, 'python ops\\supervisor.py'));
-    b.append(document.createTextNode('.'));
+    b.append(opsEl('code', null, 'start_managed.bat'));
+    b.append(document.createTextNode(' in the bay-ops folder.'));
     box.append(b);
     body.append(box);
     return;
@@ -1482,12 +1489,22 @@ function renderOps() {
   verdict.textContent = crit ? `${crit} problem${crit > 1 ? 's' : ''} losing data`
                      : probs.length ? `${probs.length} thing${probs.length > 1 ? 's' : ''} to check`
                      : 'Everything is running';
-  sub.textContent = `${d.gspro.summary} · ${d.gspro.build} build · ${d.profile} profile · log written ${d.gspro.log_written}`;
+  sub.textContent = `${d.gspro.summary} · ${d.gspro.build} · ${d.profile} profile · log written ${d.gspro.log_written}`;
 
-  if (d.problems.length) {
+  // Everything down is said once, plainly, above the list.
+  const outage = d.outage && d.outage.text ? d.outage : null;
+  if (outage) {
+    const n = opsEl('div', 'ops-outage');
+    n.setAttribute('role', 'alert');
+    n.append(opsEl('div', 'w', outage.text));
+    if (outage.hint) n.append(opsEl('div', 'h', outage.hint));
+    body.append(n);
+  }
+  const listed = d.problems.filter(p => !(outage && p.outage));   // the banner already says it
+  if (listed.length) {
     body.append(opsEl('div', 'ops-section',
-      probs.length ? 'Needs attention' : 'Note'));
-    for (const p of d.problems) {
+      listed.some(p => p.level !== 'info') ? 'Needs attention' : 'Note'));
+    for (const p of listed) {
       const n = opsEl('div', 'ops-problem ' + p.level);
       n.append(opsEl('div', 'w', p.text));
       if (p.hint) n.append(opsEl('div', 'h', p.hint));
@@ -1684,15 +1701,22 @@ function startTvVideo() {
   }, { once: true });
 }
 
-async function tvPollLeaderboard() {
+// The picture's shape every 4 s (no request); the panel's figures come with tick(), on the API's events.
+function tvPollLeaderboard() {
   if (activeTab !== 'tv') { _tvRunning = false; return; }
   tvApplyShape();                       // the MJPEG fallback does not announce a change of size
+  setTimeout(tvPollLeaderboard, 4000);
+}
+
+async function refreshTvPanel() {
   try {
     await ready;
     const [sb, live] = await Promise.all([V1.scoreboard(), V1.live().catch(() => null)]);
     renderTvPanel(sb, live);
+    // The stat bar's ROUND clock reads these; only the scoreboard tab's refresh set them before.
+    roundStartedAt = sb.round_started_at || null;
+    roundEndedAt   = sb.round_ended_at   || null;
   } catch(e) {}
-  setTimeout(tvPollLeaderboard, 4000);
 }
 
 // Broadcast-style panel beside the TV feed: leaderboard, the nine being played,
@@ -2616,9 +2640,10 @@ async function refreshLive() {
     document.getElementById('round-start').textContent = d.started_at
       ? new Date(d.started_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
     document.getElementById('s-players').textContent =
-      d.players.length ? d.players.map(p => 'P' + (p+1)).join(' · ') : '—';
-    document.getElementById('s-hole').textContent =
-      d.last_shot ? 'H' + d.last_shot.hole : '—';
+      d.players.length ? d.players.map(p => (d.player_names || {})[String(p)] ?? 'Player ' + (p+1)).join(' · ') : '—';
+    // The hole being played is the turn's; the last shot's hole lags until the next shot is struck.
+    const curHole = d.up_next?.hole ?? d.last_shot?.hole;
+    document.getElementById('s-hole').textContent = curHole != null ? 'H' + curHole : '—';
 
     const ls = d.last_shot;
     document.getElementById('s-dist').textContent    = ls ? fmtDist(ls.distance_to_pin, !!ls.on_green && !ls.holed) : '—';
@@ -2630,6 +2655,11 @@ async function refreshLive() {
     document.getElementById('s-surface').textContent = ls?.surface ?? '—';
 
     lastLiveHole = d.last_shot?.hole ?? null;
+    livePlayerNames = d.player_names || {};
+    // The stat bar's ROUND clock and shot tiles belong to every tab, not only the one that draws a round.
+    roundStartedAt = d.started_at || null;
+    roundEndedAt   = d.ended_at   || null;
+    await refreshShotTiles(d);
     document.getElementById('live-dot').classList.remove('stale');
     document.getElementById('refresh-ts').textContent = new Date().toLocaleTimeString();
   } catch(e) {
@@ -3026,15 +3056,35 @@ async function refreshShots() {
 }
 
 // Pull carry/ball_speed/club_speed from most recent non-putt shot for stat bar
+function setShotTiles(shot) {
+  document.getElementById('s-carry').textContent   = shot.carry   ? Math.round(shot.carry)   + ' yd' : '—';
+  // launch_speed is GSPro's ball speed
+  document.getElementById('s-bspeed').textContent  = shot.launch_speed ? fmt(shot.launch_speed, 1) + ' mph' : '—';
+  document.getElementById('s-cspeed').textContent  = shot.club_speed  ? fmt(shot.club_speed,  1) + ' mph' : '—';
+}
 function updateStatBarFromShots(shots) {
   const nonPutt = shots.find(s => s.carry && s.carry > 1);
-  if (nonPutt) {
-    document.getElementById('s-carry').textContent   = nonPutt.carry   ? Math.round(nonPutt.carry)   + ' yd' : '—';
-    // launch_speed is GSPro's ball speed
-    document.getElementById('s-bspeed').textContent  = nonPutt.launch_speed ? fmt(nonPutt.launch_speed, 1) + ' mph' : '—';
-    document.getElementById('s-cspeed').textContent  = nonPutt.club_speed  ? fmt(nonPutt.club_speed,  1) + ' mph' : '—';
-  }
+  if (nonPutt) { setShotTiles(nonPutt); tilesRound = tilesRound ?? lastLiveRoundId; }
 }
+
+// The CARRY / BALL SPEED / CLUB SPEED tiles on every tab, from the live answer's last shot, so no
+// extra request in the usual case. A putt leaves the tiles on the last full swing; when the page
+// has none for this round yet (opened mid-round, last shot a putt) the newest shots are read once.
+let lastLiveRoundId = null, tilesRound = null, tilesProbedShot = null;
+async function refreshShotTiles(d) {
+  if (d.round_id !== lastLiveRoundId) {        // a new round starts clean
+    lastLiveRoundId = d.round_id; tilesRound = null; tilesProbedShot = null;
+    for (const id of ['s-carry', 's-bspeed', 's-cspeed']) document.getElementById(id).textContent = '—';
+  }
+  const ls = d.last_shot;
+  if (!d.round_id || !ls) return;
+  if (!ls.putt && ls.carry > 1) { setShotTiles(ls); tilesRound = d.round_id; return; }
+  if (tilesRound === d.round_id || tilesProbedShot === ls.id) return;
+  tilesProbedShot = ls.id;
+  try { updateStatBarFromShots(await V1.shots(40)); } catch (e) {}
+}
+
+const escHtml = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function renderShots(shots) {
   updateStatBarFromShots(shots);
@@ -3059,7 +3109,7 @@ function renderShots(shots) {
     rows += `<tr>
       <td class="num" style="color:var(--text3)">${i+1}</td>
       <td class="num">${s.hole}</td>
-      <td class="num">P${(s.player ?? 0)+1}</td>
+      <td class="num">${escHtml(livePlayerNames[String(s.player)] ?? 'Player ' + ((s.player ?? 0) + 1))}</td>
       <td class="num">${s.shot_seq}</td>
       <td class="num r">${fmtDist(s.distance_to_pin, !!s.on_green && !s.holed)}</td>
       <td><span class="surf-chip ${sc}">${surfLabel}</span></td>
@@ -3212,7 +3262,10 @@ async function refreshLiveHoleMap() {
   section.style.display = 'block';
 }
 
-// ── Polling loop ──
+// ── Refresh: on bay-api's events, not a clock ──
+// One read at load; then a read when the event stream (/v1/events) says something happened, at once when
+// a tab is opened, and a safety read every 30 s in case an event was missed. While the stream is down
+// (an API from before it, a restart) the page reads every 3 s, as it did before the stream.
 async function tick() {
   await refreshLive();
   if (activeTab === 'scoreboard') {
@@ -3221,10 +3274,62 @@ async function tick() {
   }
   if (activeTab === 'shots') await refreshShots();
   if (activeTab === 'history' && !historyLoaded) await loadHistory();
+  if (activeTab === 'tv') await refreshTvPanel();
 }
 
-tick();
-setInterval(tick, 3000);
+// One tick at a time; asks that arrive while one runs make one more after it. Events come in bursts
+// (a shot, its resting surface, the hole, the turn), so a short wait lets one read answer them all.
+// A function declaration (state on itself), because switchTab calls it before this part of the script runs.
+function refreshSoon(wait = 600) {
+  const s = refreshSoon;
+  if (s.timer) return;
+  s.timer = setTimeout(async () => {
+    s.timer = null;
+    if (s.running) { s.again = true; return; }
+    s.running = true;
+    try { await tick(); } finally {
+      s.running = false;
+      if (s.again) { s.again = false; refreshSoon(); }
+    }
+  }, wait);
+}
+
+// bay-api's event stream: `onEvent` for each of `types`, `onLink(up)` when it opens or drops. The browser
+// reconnects by itself and resumes after the last event it saw; a stream the server refused (an API without
+// one, too many listeners) is opened again after a pause. Only a page on show holds a stream: a browser allows
+// six connections to one server, and every dashboard tab left open behind another would use one up.
+function followApiEvents(url, types, onEvent, onLink) {
+  let es = null, pause = 2000;
+  const open = () => {
+    if (document.hidden || es) return;
+    es = new EventSource(url());
+    for (const t of types) es.addEventListener(t, onEvent);
+    es.onopen = () => { pause = 2000; onLink(true); };
+    es.onerror = () => {
+      onLink(false);
+      if (es.readyState !== EventSource.CLOSED) return;
+      es.close(); es = null;
+      setTimeout(open, pause);
+      pause = Math.min(pause * 2, 60000);
+    };
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { open(); return; }
+    if (es) { es.close(); es = null; onLink(false); }
+  });
+  open();
+}
+
+let streamUp = false;
+const LIVE_EVENTS = ['round.started', 'round.ended', 'turn.changed', 'shot.recorded', 'shot.rested',
+                     'hole.completed', 'penalty.opened', 'penalty.cleared'];
+ready.then(() => followApiEvents(V1.eventsUrl, LIVE_EVENTS, () => refreshSoon(),
+  up => { if (up && !streamUp) refreshSoon(); streamUp = up; }));   // back up: catch up on what was missed
+
+(function safetyRead() {
+  refreshSoon(0);
+  setTimeout(safetyRead, streamUp || document.hidden ? 30000 : 3000);
+})();
 setInterval(tickClock, 1000);
 </script>
 </body>

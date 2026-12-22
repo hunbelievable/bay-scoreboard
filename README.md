@@ -9,6 +9,11 @@ Split out of bay-capture (`dashboard/index.html`, `verify.html`, `league.html`) 
 opened on. The scoring logic (scoreboard, skins, GIR/FIR, stats) is
 [bay-rules](../bay-rules)'s, served by bay-capture's API; these pages are a front end over it.
 
+**When the pages read.** The Scoreboard, Shot List and TV tabs read bay-api once at load, then when its event stream
+(`/v1/events`) says something happened (a shot, its resting surface, the turn, a hole, a round), when a tab is opened,
+and every 30 s in case an event was missed. While the stream is down they read every 3 s. A tab left open behind
+another holds no stream and reads every 30 s.
+
 **Setting up:** with an AI agent, following [SETUP.md](../bay-capture/SETUP.md) in bay-capture.
 
 ## Run
